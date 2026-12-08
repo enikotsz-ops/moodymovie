@@ -43,11 +43,14 @@ Live on GitHub Pages at https://enikotsz-ops.github.io/moodymovie/ (Settings, Pa
 * Mood tags, vibes, attention level, content flags and "why" lines: written for Moody Movie.
 * Rotten Tomatoes, Wikipedia and "where to watch" are plain outbound links. No scores or reviews are copied.
 
-## Beta list signup (Kit)
+## Beta list signup (Google Sheet)
 
-The **Join the beta list** page (`#join`) sends the email to a Kit (kit.com) form. Kit stores the list,
-sends the confirmation email and handles unsubscribes. There is no server code and no secret key.
+The **Join the beta list** page (`#join`) sends the email to a tiny Google Apps Script that lives inside
+the beta list spreadsheet and adds a row: date, email, consent. No paid service and no secret key.
 
-To connect a form: in Kit, create a form, choose Embed, then HTML. From that code, copy the form's
-`action` address and the `name` of its email field into `KIT_FORM` at the top of `app.js`.
-Until `KIT_FORM.action` is set, the page shows "Signups open soon" and sends nothing.
+The script is `tools/google-sheet/signup.gs`; its comment explains the three setup steps. Paste the Web app URL
+it gives you (ending in `/exec`) into `SIGNUP.action` at the top of `app.js`.
+Until `SIGNUP.action` is set, the page shows "Signups open soon" and sends nothing.
+
+A spreadsheet does not send emails or handle unsubscribes. When you start emailing the list, import it
+into an email tool that adds an unsubscribe link to every email.

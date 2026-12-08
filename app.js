@@ -9,9 +9,9 @@
   // ---------- config ----------
   // The link people share from the +1 tab. Set this to wherever the app is hosted.
   var INVITE_URL = 'https://enikotsz-ops.github.io/moodymovie/';
-  // Beta list signup through a Kit (kit.com) form. Copy these from the form's HTML embed code:
-  // the form's action address, and the name of its email field. Leave action empty to show "Signups open soon".
-  var KIT_FORM = { action: '', emailField: 'email_address' };
+  // Beta list signup: emails go into a Google Sheet through the small script in tools/google-sheet/signup.gs.
+  // Paste the script's Web app URL (ending in /exec) into action. Empty shows "Signups open soon".
+  var SIGNUP = { action: '', emailField: 'email' };
   var STORE_KEY = 'moodymovie.v1';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
@@ -738,10 +738,10 @@
     if (S.joined) {
       return '<section class="screen">' +
         '<div class="head"><a class="back" href="#you" aria-label="Back to You">' + ICON.back + '</a><h1 class="h1" style="flex:1">You\'re in</h1></div>' +
-        '<div class="card"><p class="big" style="font-size:32px">Almost there</p><p class="sub" style="margin:0">Check your inbox for an email from Moody Movie and tap the link to confirm. Every email has an unsubscribe link.</p>' +
+        '<div class="card"><p class="big" style="font-size:32px">See you soon</p><p class="sub" style="margin:0">You\'re on the Moody Movie beta list. We\'ll email you when there\'s something new, and every email will have an unsubscribe link.</p>' +
         '<a class="btn btn-yellow" href="#tonight">Back to Tonight</a></div></section>';
     }
-    var open = !!KIT_FORM.action;
+    var open = !!SIGNUP.action;
     return '<section class="screen">' +
       '<div class="head"><a class="back" href="#you" aria-label="Back to You">' + ICON.back + '</a><h1 class="h1" style="flex:1">Join the beta list</h1></div>' +
       '<form class="card" id="join-form" novalidate>' +
@@ -762,7 +762,7 @@
       '<div class="head"><a class="back" href="#join" aria-label="Back">' + ICON.back + '</a><h1 class="h1" style="flex:1">Privacy</h1></div>' +
       '<div class="card">' +
         '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue, taste and bingo card are saved in this browser only. We never see them.</p>' +
-        '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We store it with our email provider, Kit (kit.com), and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
+        '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We keep it in a private Google Sheet (Google stores it for us) and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
         '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time.</p>' +
         '<p class="sub" style="margin:0"><b>Links.</b> Rotten Tomatoes, Wikipedia and search links take you to other sites, which have their own privacy policies.</p>' +
       '</div>' +
@@ -1071,17 +1071,16 @@
     var email = document.getElementById('join-email'), ok = document.getElementById('join-ok');
     var msg = document.getElementById('join-msg'), go = document.getElementById('join-go');
     var value = (email.value || '').trim();
-    if (!KIT_FORM.action) return;
+    if (!SIGNUP.action) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) { msg.textContent = 'Please check your email address.'; email.focus(); return; }
     if (!ok.checked) { msg.textContent = 'Please tick the box so we can email you.'; ok.focus(); return; }
     go.disabled = true; go.textContent = 'Joining…'; msg.textContent = '';
     if (document.getElementById('join-hp').value) { S.joined = true; save(); render(); return; } // a bot filled the hidden field
     var body = new URLSearchParams();
-    body.append(KIT_FORM.emailField, value);
-    // Kit's form endpoint does not let other sites read its reply, so we send it as a simple form post
-    // and ask the person to confirm from their inbox (Kit sends the confirmation email).
-    fetch(KIT_FORM.action, { method: 'POST', mode: 'no-cors', body: body }).then(function () {
-      S.joined = true; save(); render(); toast('Check your inbox to confirm');
+    body.append(SIGNUP.emailField, value);
+    // Google does not let other sites read the script's reply, so this is sent as a simple form post.
+    fetch(SIGNUP.action, { method: 'POST', mode: 'no-cors', body: body }).then(function () {
+      S.joined = true; save(); render(); toast('You\'re on the list');
     }).catch(function () {
       go.disabled = false; go.textContent = 'Join the list';
       msg.textContent = 'That did not work. Please try again in a moment.';
