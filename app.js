@@ -12,13 +12,17 @@
   var STORE_KEY = 'moodymovie.v1';
 
   var FEEL_NOW = ['Tired', 'Restless', 'Sad', 'Anxious', 'Happy', 'Bored', 'Lonely', 'Nostalgic', 'Overwhelmed', 'Heartbroken'];
-  var WANTS = ['Comforted', 'Laughing', 'Calm', 'Curious', 'Thrilled', 'Moved to tears', 'Inspired', 'Mind-blown', 'Romantic', 'Uplifted'];
+  var WANTS = ['Cozy and warm', 'Laughing', 'Calm', 'Hopeful', 'Curious', 'Smarter', 'Thrilled', 'Sleep with the lights on', 'Moved to tears',
+    'Inspired', 'Mind-blown', 'Romantic', 'Uplifted', 'Believe in magic', 'Like a kid again', 'Main character energy'];
   var LENGTHS = ['Under 100 min', 'Up to 2h', 'Any length'];
   var MODES = ['Movies', 'Series', 'Both'];
   var VIBES = ['Cosy', 'Weird', 'Epic', 'Funny', 'Tense', 'Tender', 'Wild', 'Dreamy', 'Feel good', 'Jump scare',
     'Iconic', 'Nostalgic', 'Bittersweet', 'Slow burn', 'Cult classic', 'Hidden gem', 'Date night'];
   var WHY_LABEL = {
-    'Comforted': "Why it's comforting", 'Laughing': "Why it'll make you laugh", 'Calm': "Why it's calming",
+    'Cozy and warm': "Why it feels cozy and warm", 'Hopeful': "Why it's hopeful", 'Smarter': "Why you'll come away smarter",
+    'Sleep with the lights on': "Why you'll sleep with the lights on", 'Believe in magic': "Why it'll make you believe in magic",
+    'Like a kid again': "Why it'll make you feel like a kid again", 'Main character energy': "Why it gives you main character energy",
+    'Laughing': "Why it'll make you laugh", 'Calm': "Why it's calming",
     'Curious': "Why it'll spark your curiosity", 'Thrilled': "Why it's thrilling", 'Moved to tears': "Why it's moving",
     'Inspired': "Why it's inspiring", 'Mind-blown': "Why it'll blow your mind", 'Romantic': "Why it's romantic",
     'Uplifted': "Why it's uplifting"
@@ -86,6 +90,11 @@
       if (raw) {
         var d = JSON.parse(raw), base = defaults();
         for (var k in base) if (!(k in d)) d[k] = base[k];
+        var ren = function (m) { return m === 'Comforted' ? 'Cozy and warm' : m; };
+        if (d.want) d.want = d.want.map(ren);
+        (d.queue || []).forEach(function (q) { q.mood = ren(q.mood); });
+        (d.watched || []).forEach(function (w) { w.mood = ren(w.mood); });
+        (d.picks || []).forEach(function (p) { if (p.want) p.want = p.want.map(ren); });
         if (d.attention) { d.span = { 'Background': 1, 'Some focus': 3, 'Full focus': 5 }[d.attention] || 3; delete d.attention; }
         return d;
       }
@@ -200,7 +209,10 @@
   // ---------- watched it ----------
   var RESULT_TEXT = { yes: 'Yes, it did', bit: 'A little', no: 'Not really' };
   var ASK = {
-    'Comforted': 'Did it leave you feeling comforted?', 'Laughing': 'Did it make you laugh?',
+    'Cozy and warm': 'Did it leave you feeling cozy and warm?', 'Hopeful': 'Did it leave you feeling hopeful?', 'Smarter': 'Do you feel smarter now?',
+    'Sleep with the lights on': 'Are you sleeping with the lights on tonight?', 'Believe in magic': 'Do you believe in magic now?',
+    'Like a kid again': 'Did it make you feel like a kid again?', 'Main character energy': 'Do you feel like the main character now?',
+    'Laughing': 'Did it make you laugh?',
     'Calm': 'Did it leave you feeling calm?', 'Curious': 'Did it make you curious?', 'Thrilled': 'Did it thrill you?',
     'Moved to tears': 'Did it move you?', 'Inspired': 'Did it leave you feeling inspired?', 'Mind-blown': 'Did it blow your mind?',
     'Romantic': 'Did it leave you feeling romantic?', 'Uplifted': 'Did it leave you feeling uplifted?'
@@ -263,24 +275,24 @@
           if (scary || has(f, 'violence')) sc -= 3;
           break;
         case 'Anxious':
-          if (scary) sc -= 4;
+          if (scary && !has(wants, 'Sleep with the lights on')) sc -= 4;
           if (has(t.vibes, 'Tense') || has(t.vibes, 'Jump scare')) sc -= 2;
-          if (has(t.wants, 'Calm') || has(t.wants, 'Comforted')) sc += 1;
+          if (has(t.wants, 'Calm') || has(t.wants, 'Cozy and warm')) sc += 1;
           break;
         case 'Sad':
           if (has(f, 'sad ending') && !wantsTears) sc -= 3;
-          if (has(t.wants, 'Uplifted') || has(t.wants, 'Comforted')) sc += 1;
+          if (has(t.wants, 'Uplifted') || has(t.wants, 'Cozy and warm')) sc += 1;
           break;
         case 'Heartbroken':
           if (has(t.wants, 'Romantic') && !has(wants, 'Romantic')) sc -= 2;
           if (has(f, 'sad ending') && !wantsTears) sc -= 2;
-          if (has(t.wants, 'Laughing') || has(t.wants, 'Uplifted')) sc += 1;
+          if (has(t.wants, 'Laughing') || has(t.wants, 'Uplifted') || has(t.wants, 'Hopeful')) sc += 1;
           break;
         case 'Lonely':
-          if (has(t.wants, 'Comforted') || has(t.vibes, 'Cosy') || has(t.vibes, 'Feel good')) sc += 1.5;
+          if (has(t.wants, 'Cozy and warm') || has(t.vibes, 'Cosy') || has(t.vibes, 'Feel good')) sc += 1.5;
           break;
         case 'Nostalgic':
-          if (has(t.vibes, 'Nostalgic') || has(t.vibes, 'Iconic')) sc += 2;
+          if (has(t.vibes, 'Nostalgic') || has(t.vibes, 'Iconic') || has(t.wants, 'Like a kid again')) sc += 2;
           if (t.year && t.year < 2005) sc += 1;
           break;
         case 'Bored':

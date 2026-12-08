@@ -22,14 +22,16 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from seeds import SEEDS, FAMILY_SERIES  # noqa: E402
+from seeds import SEEDS, FAMILY_SERIES, EXTRA_WANTS  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "data", "catalogue.json")
 CACHE = os.path.join(HERE, ".cache")
 UA = "MoodyMovieBeta/0.1 (catalogue build script; non-commercial prototype)"
 
 WANTS = {
-    "C": "Comforted", "L": "Laughing", "K": "Calm", "Q": "Curious", "T": "Thrilled",
+    "S": "Sleep with the lights on", "G": "Believe in magic", "H": "Hopeful",
+    "W": "Main character energy", "J": "Like a kid again", "Z": "Smarter",
+    "C": "Cozy and warm", "L": "Laughing", "K": "Calm", "Q": "Curious", "T": "Thrilled",
     "M": "Moved to tears", "I": "Inspired", "B": "Mind-blown", "R": "Romantic", "U": "Uplifted",
 }
 FLAGS = {"s": "jump scares", "g": "gore", "v": "violence", "d": "sad ending",
@@ -371,6 +373,22 @@ def main():
         if not year:
             problems.append(f"NO YEAR  {title}")
         catalogue.append(item)
+
+    # hand-tagged whimsical moods
+    by_title = {c["title"]: c for c in catalogue}
+    for code, spec in EXTRA_WANTS.items():
+        label = WANTS[code]
+        for name in spec["titles"]:
+            c = by_title.get(name)
+            if not c:
+                problems.append(f"EXTRA    {label}: no title called {name!r}")
+                continue
+            if label in c["wants"]:
+                continue
+            if spec["front"]:
+                c["wants"].insert(0, label)
+            else:
+                c["wants"].append(label)
 
     catalogue.sort(key=lambda x: x["title"].lower())
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

@@ -1,8 +1,10 @@
 # Moody Movie catalogue seeds.
 # Each entry: (Wikipedia page title, kind, wants, vibes, attention, flags, why)
 #   kind: "f" film, "s" series
-#   wants (letters): C Comforted, L Laughing, K Calm, Q Curious, T Thrilled,
+#   wants (letters): C Cozy and warm, L Laughing, K Calm, Q Curious, T Thrilled,
 #                    M Moved to tears, I Inspired, B Mind-blown, R Romantic, U Uplifted
+#                    Z Smarter (history and true stories)
+#   (more moods are added by hand in EXTRA_WANTS at the bottom)
 #   vibes: roulette slices (see VIBES in build_catalogue.py)
 #   attention: 1 easy background watch ... 5 needs full focus
 #   flags: s jump scares, g gore, v heavy violence, d sad ending, x sexual violence, a animal harm
@@ -231,6 +233,24 @@ SEEDS = [
 ("The Last of Us (TV series)", "s", "TM", ["Epic", "Tense"], 3, "vs", "A survival journey with a big emotional heart."),
 ("Ripley (TV series)", "s", "TQ", ["Slow burn", "Hidden gem"], 4, "v", "A stylish black and white noir about a gifted liar."),
 ("Friends", "s", "LC", ["Nostalgic", "Cosy"], 1, "", "Familiar faces and easy laughs. Comfort TV."),
+
+# ---------- HISTORY: true stories and history (mood "Smarter", letter Z) ----------
+("Apollo 13 (film)", "f", "TZIH", ["Tense", "Iconic"], 2, "", "A broken spacecraft and a team on the ground racing to bring three astronauts home."),
+("The King's Speech", "f", "ZIU", ["Feel good", "Tender"], 2, "", "A future king and his unconventional speech therapist. Warm, funny and stirring."),
+("Oppenheimer (film)", "f", "ZBT", ["Epic", "Slow burn"], 5, "v", "The race to build the atomic bomb, told with huge sound and a restless mind."),
+("The Imitation Game", "f", "ZMI", ["Tense", "Bittersweet"], 3, "d", "Codebreakers race to crack the Enigma code in wartime Britain."),
+("Spotlight (film)", "f", "ZTI", ["Slow burn", "Tense"], 4, "x", "Journalists slowly uncover a cover-up, one source at a time. Quietly gripping."),
+("Bridge of Spies (film)", "f", "ZT", ["Tense", "Slow burn"], 3, "", "A lawyer negotiates a Cold War prisoner swap. Tense and quietly decent."),
+("The Big Short (film)", "f", "ZLB", ["Funny", "Wild"], 4, "", "A few outsiders bet against the housing market before the 2008 crash. Funny and furious."),
+("Catch Me If You Can", "f", "LZT", ["Funny", "Nostalgic"], 2, "", "A teenage con artist and the FBI agent chasing him. Breezy and stylish."),
+("Amadeus (film)", "f", "ZM", ["Iconic", "Epic"], 4, "d", "Mozart's genius seen through the eyes of a jealous rival."),
+("Dunkirk (2017 film)", "f", "TZ", ["Epic", "Tense"], 3, "v", "The evacuation of Dunkirk from land, sea and air, with almost no let-up."),
+("Darkest Hour (film)", "f", "ZI", ["Slow burn", "Iconic"], 4, "", "Churchill's first weeks as prime minister, as Britain faces an impossible choice."),
+("Hamilton (2020 film)", "f", "ZIU", ["Feel good", "Iconic"], 2, "", "The hit musical filmed on stage: American history told through hip-hop."),
+("Selma (film)", "f", "ZIM", ["Slow burn", "Iconic"], 4, "v", "The 1965 marches for voting rights, led by Martin Luther King Jr."),
+("Lawrence of Arabia (film)", "f", "ZT", ["Epic", "Iconic"], 5, "v", "A vast desert epic about one of history's strangest heroes."),
+("The Crown (TV series)", "s", "ZK", ["Slow burn", "Iconic"], 3, "", "The reign of Elizabeth II, one decade at a time. Lavish and absorbing."),
+("Band of Brothers (miniseries)", "s", "TZM", ["Epic", "Tense"], 4, "v", "One company of US paratroopers from D-Day to the end of the war in Europe."),
 ]
 
 # Series that suit watching with children. Films use their US MPA rating (G or PG) from Wikidata
@@ -239,4 +259,51 @@ FAMILY_SERIES = {
     "Bluey (2018 TV series)",
     "The Great British Bake Off",
     "Planet Earth II",
+}
+
+# Whimsical "by the end I want to feel" moods, tagged by hand (Moody Movie's judgement).
+# Matched against the catalogue title. "front" puts the mood first, so it becomes the title's main mood.
+EXTRA_WANTS = {
+    "Z": {  # Smarter: history and true stories already in the list
+        "front": False,
+        "titles": ["Chernobyl", "Erin Brockovich", "Ford v Ferrari", "Hidden Figures", "Moneyball", "Shōgun",
+                   "The Social Network", "Zodiac", "Mindhunter", "Planet Earth II", "Julie & Julia"],
+    },
+    "S": {  # Sleep with the lights on
+        "front": True,
+        "titles": ["A Quiet Place", "The Conjuring", "Hereditary", "It Follows", "The Babadook", "Talk to Me",
+                   "Scream", "The Shining", "Alien", "Train to Busan", "The Witch", "Get Out", "Jaws",
+                   "The Haunting of Hill House", "Midnight Mass", "Annihilation"],
+    },
+    "G": {  # Believe in magic
+        "front": False,
+        "titles": ["Spirited Away", "My Neighbor Totoro", "Kiki's Delivery Service", "Song of the Sea", "Amélie",
+                   "The Princess Bride", "Coco", "Pushing Daisies", "Paddington", "Paddington 2", "Elf", "Big",
+                   "E.T. the Extra-Terrestrial", "The Iron Giant", "Petite Maman", "Ratatouille", "Up", "Star Wars",
+                   "Inside Out", "WALL-E", "Groundhog Day"],
+    },
+    "H": {  # Hopeful
+        "front": False,
+        "titles": ["Paddington 2", "Ted Lasso", "Hidden Figures", "The Martian", "CODA", "Sing Street", "Billy Elliot",
+                   "Little Miss Sunshine", "Up", "Coco", "Queer Eye", "Schitt's Creek", "Parks and Recreation",
+                   "Hunt for the Wilderpeople", "Arrival", "Interstellar", "Everything Everywhere All at Once",
+                   "Nomadland", "Moonlight", "Inside Out", "Groundhog Day", "Rocky", "Erin Brockovich", "Heartstopper",
+                   "About Time", "The Farewell", "WALL-E", "Paterson", "Babe", "Spider-Man: Into the Spider-Verse",
+                   "Reservation Dogs", "Abbott Elementary", "The Good Place", "Bluey"],
+    },
+    "W": {  # Main character energy
+        "front": False,
+        "titles": ["Legally Blonde", "The Devil Wears Prada", "Mean Girls", "Booksmart", "Lady Bird",
+                   "Top Gun: Maverick", "Baby Driver", "Rocky", "Erin Brockovich", "Whiplash", "Amélie",
+                   "Ferris Bueller's Day Off", "Mad Max: Fury Road", "Clueless", "Poor Things", "Fleabag",
+                   "Crazy Rich Asians", "Mamma Mia!", "Billy Elliot", "Hidden Figures", "School of Rock", "La La Land"],
+    },
+    "J": {  # Like a kid again
+        "front": False,
+        "titles": ["Toy Story", "Toy Story 3", "The Goonies", "E.T. the Extra-Terrestrial", "Jurassic Park", "Home Alone",
+                   "Back to the Future", "Big", "Raiders of the Lost Ark", "Star Wars", "School of Rock", "Ghostbusters",
+                   "Spider-Man: Into the Spider-Verse", "Ratatouille", "Paddington", "Paddington 2", "Babe",
+                   "My Neighbor Totoro", "The Iron Giant", "Stranger Things", "Bluey", "Elf", "The Princess Bride",
+                   "Ferris Bueller's Day Off", "Stand by Me"],
+    },
 }
