@@ -31,7 +31,7 @@ UA = "MoodyMovieBeta/0.1 (catalogue build script; non-commercial prototype)"
 WANTS = {
     "S": "Sleep with the lights on", "G": "Believe in magic", "H": "Hopeful",
     "W": "Main character energy", "J": "Like a kid again", "Z": "Smarter",
-    "C": "Cozy and warm", "L": "Laughing", "K": "Calm", "Q": "Curious", "T": "Thrilled",
+    "C": "Cosy and warm", "L": "Laughing", "K": "Calm", "Q": "Curious", "T": "Thrilled",
     "M": "Moved to tears", "I": "Inspired", "B": "Mind-blown", "R": "Romantic", "U": "Uplifted",
 }
 FLAGS = {"s": "jump scares", "g": "gore", "v": "violence", "d": "sad ending",

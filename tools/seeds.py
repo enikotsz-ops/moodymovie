@@ -1,7 +1,7 @@
 # Moody Movie catalogue seeds.
 # Each entry: (Wikipedia page title, kind, wants, vibes, attention, flags, why)
 #   kind: "f" film, "s" series
-#   wants (letters): C Cozy and warm, L Laughing, K Calm, Q Curious, T Thrilled,
+#   wants (letters): C Cosy and warm, L Laughing, K Calm, Q Curious, T Thrilled,
 #                    M Moved to tears, I Inspired, B Mind-blown, R Romantic, U Uplifted
 #                    Z Smarter (history and true stories)
 #   (more moods are added by hand in EXTRA_WANTS at the bottom)
