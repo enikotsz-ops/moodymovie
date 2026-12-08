@@ -763,7 +763,8 @@
       '<div class="card">' +
         '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue, taste and bingo card are saved in this browser only. We never see them.</p>' +
         '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We keep it in a private Google Sheet (Google stores it for us) and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
-        '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time.</p>' +
+        '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time by writing to <a href="mailto:hello@enikotarkany.com">hello@enikotarkany.com</a>.</p>' +
+        '<p class="sub" style="margin:0"><b>Who runs this.</b> Moody Movie is made by Eniko. Questions about your data go to the same address.</p>' +
         '<p class="sub" style="margin:0"><b>Links.</b> Rotten Tomatoes, Wikipedia and search links take you to other sites, which have their own privacy policies.</p>' +
       '</div>' +
     '</section>';
