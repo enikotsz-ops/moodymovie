@@ -32,7 +32,7 @@ Wikipedia rate limits anonymous scripts quite hard, so a full rebuild without th
 
 ## Deploy for free
 
-Any static host works: upload the folder as it is. Then set `INVITE_URL` at the top of `app.js` to the live address so the +1 invite link points there.
+Live on GitHub Pages at https://enikotsz-ops.github.io/moodymovie/ (Settings, Pages, deploy from the `main` branch, root folder). Any other static host works too: upload the folder as it is, then set `INVITE_URL` at the top of `app.js` to the new address so the +1 invite link points there.
 
 ## Data and licences
 

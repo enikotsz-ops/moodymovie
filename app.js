@@ -8,7 +8,7 @@
 
   // ---------- config ----------
   // The link people share from the +1 tab. Set this to wherever the app is hosted.
-  var INVITE_URL = 'https://claude.ai/artifact/4No1k92nPMeX8hPMjZ3fgz';
+  var INVITE_URL = 'https://enikotsz-ops.github.io/moodymovie/';
   var STORE_KEY = 'moodymovie.v1';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
