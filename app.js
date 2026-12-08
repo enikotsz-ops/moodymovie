@@ -31,10 +31,38 @@
     'Inspired': "Why it's inspiring", 'Mind-blown': "Why it'll blow your mind", 'Romantic': "Why it's romantic",
     'Uplifted': "Why it's uplifting"
   };
-  var BINGO_POOL = ['A film from the 1980s', 'Under 90 minutes', 'Finish a season', 'Picked for a friend',
-    'Watched a blind ticket', 'A 1990s classic', 'Animated', 'A true story', 'Directed by a woman', 'A musical',
-    'Black and white', 'A pilot episode', 'Scared me', 'A documentary', 'Laughed out loud', 'A season finale',
-    'A genre I avoid', 'Something subtitled', 'Made me cry', 'Comfort rewatch', 'A new country'];
+  // Mood Bingo squares. Each one can be matched from the catalogue, so tapping it can always find a title.
+  // feel: the square is about how it felt, so it only stamps if you didn't answer "Not really".
+  function gHas(t, re) { return re.test((t.genres || []).join(' ').toLowerCase()); }
+  var SQUARES = [
+    { l: 'A film from the 1980s', fn: function (t) { return t.kind === 'film' && t.year >= 1980 && t.year <= 1989; } },
+    { l: 'A 1990s classic', fn: function (t) { return t.year >= 1990 && t.year <= 1999; } },
+    { l: 'Made before 1980', fn: function (t) { return t.year && t.year < 1980; } },
+    { l: 'Under 100 minutes', fn: function (t) { return t.kind === 'film' && t.runtime && t.runtime < 100; } },
+    { l: 'An epic, 2.5 hours plus', fn: function (t) { return t.kind === 'film' && t.runtime >= 150; } },
+    { l: 'Start a new series', fn: function (t) { return t.kind === 'series'; } },
+    { l: 'A true story', fn: function (t) { return gHas(t, /biograph|historical|docudrama|documentary/); } },
+    { l: 'Subtitles on', fn: function (t) { return !!t.subtitled; } },
+    { l: 'Leave the US and UK', fn: function (t) { return t.country && t.country !== 'United States' && t.country !== 'United Kingdom'; } },
+    { l: 'Out of this world', fn: function (t) { return gHas(t, /science fiction|space|cyberpunk|dystopian/); } },
+    { l: 'Sing along', fn: function (t) { return gHas(t, /musical/); } },
+    { l: 'Watch with a kid', fn: function (t) { return !!t.family; } },
+    { l: 'A hidden gem', fn: function (t) { return has(t.vibes, 'Hidden gem'); } },
+    { l: 'A cult classic', fn: function (t) { return has(t.vibes, 'Cult classic'); } },
+    { l: 'One everyone quotes', fn: function (t) { return has(t.vibes, 'Iconic'); } },
+    { l: 'Something weird', fn: function (t) { return has(t.vibes, 'Weird'); } },
+    { l: 'Date night', fn: function (t) { return has(t.vibes, 'Date night') || has(t.wants, 'Romantic'); } },
+    { l: 'Learn something', fn: function (t) { return has(t.wants, 'Smarter'); } },
+    { l: 'Laugh out loud', feel: true, fn: function (t) { return has(t.wants, 'Laughing'); } },
+    { l: 'Bring tissues', feel: true, fn: function (t) { return has(t.wants, 'Moved to tears'); } },
+    { l: 'Sleep with the lights on', feel: true, fn: function (t) { return has(t.wants, 'Sleep with the lights on') || gHas(t, /horror/); } },
+    { l: 'Believe in magic', feel: true, fn: function (t) { return has(t.wants, 'Believe in magic'); } },
+    { l: 'Get your mind blown', feel: true, fn: function (t) { return has(t.wants, 'Mind-blown'); } }
+  ];
+  var SQ = {};
+  SQUARES.forEach(function (q) { SQ[q.l] = q; });
+  var BINGO_POOL = SQUARES.map(function (q) { return q.l; });
+  var PICK_MAX = 3;
   // My attention span: the same five levels as the original selector. 3 is the starting point.
   var SPAN = ['', 'Background noise while I do other things', 'Half-watching, phone in hand', 'Normal, mostly paying attention', 'Phone away, fully in it', 'Total immersion, I want to think'];
   var SPAN_SHORT = ['', 'Background', 'Half-watching', '', 'Fully in it', 'Total immersion'];
@@ -66,7 +94,7 @@
   // ---------- state ----------
   var catalogue = [];
   var byId = {};
-  var ui = { rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
+  var ui = { rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null, bsel: [], bpick: null, bshown: [] };
 
   function defaults() {
     return {
@@ -79,13 +107,13 @@
       queue: [],          // {id, mood, at}
       picks: [],          // {id, at, now, want, source}
       bingo: newCard(),
-      bingoHistory: [],   // {labels, marked, at, end}
+      bingoHistory: [],   // {labels, marked, by, at, end}
       watched: []         // {id, at, mood, result: 'yes'|'bit'|'no', now, source}
     };
   }
   function newCard() {
     var labels = shuffle(BINGO_POOL.slice()).slice(0, 9);
-    return { labels: labels, marked: [false, false, false, false, false, false, false, false, false], at: Date.now() };
+    return { labels: labels, marked: [false, false, false, false, false, false, false, false, false], by: [null, null, null, null, null, null, null, null, null], at: Date.now() };
   }
   var S = load();
 
@@ -101,6 +129,12 @@
         (d.queue || []).forEach(function (q) { q.mood = ren(q.mood); });
         (d.watched || []).forEach(function (w) { w.mood = ren(w.mood); });
         (d.picks || []).forEach(function (p) { if (p.want) p.want = p.want.map(ren); });
+        if (d.bingo && d.bingo.labels.some(function (l) { return !SQ[l]; })) {
+          // Squares changed to ones that can find a title. Keep the old card in history if it had marks.
+          if (d.bingo.marked.some(Boolean)) { d.bingo.end = Date.now(); (d.bingoHistory = d.bingoHistory || []).unshift(d.bingo); }
+          d.bingo = newCard();
+        }
+        if (d.bingo && !d.bingo.by) d.bingo.by = d.bingo.marked.map(function () { return null; });
         if (d.attention) { d.span = { 'Background': 1, 'Some focus': 3, 'Full focus': 5 }[d.attention] || 3; delete d.attention; }
         return d;
       }
@@ -224,39 +258,32 @@
     'Romantic': 'Did it leave you feeling romantic?', 'Uplifted': 'Did it leave you feeling uplifted?'
   };
   // Bingo squares that can be ticked from the title's facts or the answer. The rest stay manual.
-  function autoSquares(t, w, earlier) {
-    var g = (t.genres || []).join(' ').toLowerCase(), out = [];
-    if (t.kind === 'film' && t.year >= 1980 && t.year <= 1989) out.push('A film from the 1980s');
-    if (t.year >= 1990 && t.year <= 1999) out.push('A 1990s classic');
-    if (t.kind === 'film' && t.runtime && t.runtime < 90) out.push('Under 90 minutes');
-    if (/anim/.test(g)) out.push('Animated');
-    if (/musical/.test(g)) out.push('A musical');
-    if (/documentary/.test(g)) out.push('A documentary');
-    if (/biograph/.test(g)) out.push('A true story');
-    if (t.subtitled) out.push('Something subtitled');
-    if (has(t.flags || [], 'jump scares')) out.push('Scared me');
-    if (w.source === 'roulette') out.push('Watched a blind ticket');
-    if (w.result !== 'no' && w.mood === 'Laughing') out.push('Laughed out loud');
-    if (w.result !== 'no' && w.mood === 'Moved to tears') out.push('Made me cry');
-    if (t.country && !earlier.some(function (e) { var x = byId[e.id]; return x && x.country === t.country; })) out.push('A new country');
+  // Indices of unstamped squares on the current card that this title fits.
+  function fitsOnCard(t, card, result) {
+    var out = [];
+    card.labels.forEach(function (l, i) {
+      var q = SQ[l];
+      if (!card.marked[i] && q && q.fn(t) && !(q.feel && result === 'no')) out.push(i);
+    });
     return out;
   }
   function markWatched(id, result) {
     var q = S.queue.filter(function (x) { return x.id === id; })[0], t = byId[id];
     if (!q || !t) return;
-    var earlier = S.watched.slice();
     var w = { id: id, at: Date.now(), mood: q.mood, result: result, now: q.now || [], source: q.source || 'ticket' };
     S.watched.unshift(w);
     S.watched = S.watched.slice(0, 200);
     S.queue = S.queue.filter(function (x) { return x.id !== id; });
     var ticked = [];
-    autoSquares(t, w, earlier).forEach(function (lab) {
-      var i = S.bingo.labels.indexOf(lab);
-      if (i !== -1 && !S.bingo.marked[i]) { S.bingo.marked[i] = true; ticked.push(lab); }
+    if (!S.bingo.by) S.bingo.by = S.bingo.marked.map(function () { return null; });
+    fitsOnCard(t, S.bingo, result).forEach(function (i) {
+      S.bingo.marked[i] = true; S.bingo.by[i] = id; ticked.push(S.bingo.labels[i]);
     });
+    if (ticked.length) { ui.bsel = ui.bsel.filter(function (i) { return !S.bingo.marked[i]; }); }
+    if (ui.bpick && ui.bpick.id === id) { ui.bpick = null; ui.bshown = []; }
     ui.rate = null; ui.open = null;
     save(); render();
-    toast(ticked.length ? 'Bingo: ticked ' + listText(ticked.map(lc)) : (result === 'no' ? 'Noted. We won\'t suggest it again' : 'Glad it helped. Saved to your picks'));
+    toast(ticked.length ? 'Bingo: stamped ' + listText(ticked.map(lc)) : (result === 'no' ? 'Noted. We won\'t suggest it again' : 'Glad it helped. Saved to your picks'));
   }
   function watchedDuring(card) {
     return S.watched.filter(function (w) { return w.at >= card.at && (!card.end || w.at <= card.end); });
@@ -669,16 +696,80 @@
     '</section>';
   }
 
+  // Mood Bingo: the title that fits the most chosen squares, then your Tonight mood and taste.
+  function findBingoPick() {
+    var card = S.bingo, sel = ui.bsel.slice();
+    var seen = S.watched.map(function (w) { return w.id; });
+    var ctx = { want: S.want, now: S.now, avoid: [] };
+    var pool = catalogue.filter(function (t) { return allowed(t) && !has(seen, t.id); });
+    var fresh = pool.filter(function (t) { return !has(ui.bshown, t.id); });
+    var ranked = (fresh.length ? fresh : pool).map(function (t) {
+      var fits = sel.filter(function (i) { return SQ[card.labels[i]] && SQ[card.labels[i]].fn(t); });
+      var r = score(t, ctx);
+      return { t: t, fits: fits, matched: r.matched, sc: fits.length * 100 + r.score + tasteScore(t) };
+    }).sort(function (a, b) { return b.sc - a.sc; });
+    var best = ranked[0];
+    if (!best || !best.fits.length) { ui.bpick = { none: true, sel: sel }; return; }
+    var t = best.t;
+    ui.bshown.push(t.id);
+    ui.bpick = { id: t.id, sel: sel, fits: best.fits, matched: best.matched,
+      also: fitsOnCard(t, card, 'yes').filter(function (i) { return !has(sel, i); }) };
+    S.picks.unshift({ id: t.id, at: Date.now(), now: S.now.slice(), want: S.want.slice(), source: 'bingo' });
+    S.picks = S.picks.slice(0, 40);
+    save();
+  }
+  // Squares that something already in your queue would stamp.
+  function pendingSquares(card) {
+    var out = {};
+    S.queue.forEach(function (q) { var t = byId[q.id]; if (t) fitsOnCard(t, card, 'yes').forEach(function (i) { out[i] = true; }); });
+    return out;
+  }
+  function bingoPickHtml() {
+    var p = ui.bpick, card = S.bingo;
+    if (!p) return '';
+    var name = function (i) { return lc(card.labels[i]); };
+    if (p.none) return '<div class="empty bpick">Nothing in the catalogue fits ' + (p.sel.length > 1 ? 'any of those squares' : 'that square') + ' with your avoid list. Try another square.</div>';
+    var t = byId[p.id];
+    if (!t) return '';
+    var q = inQueue(t.id), n = p.fits.length + p.also.length;
+    var fitText = p.fits.length === p.sel.length
+      ? (p.sel.length === 1 ? 'Fits your square: ' + name(p.fits[0]) + '.' : 'Fits all ' + p.sel.length + ' of your squares: ' + listText(p.fits.map(name)) + '.')
+      : 'Closest match: fits ' + p.fits.length + ' of your ' + p.sel.length + ' squares, ' + listText(p.fits.map(name)) + '.';
+    var mood = (p.matched && p.matched[0]) || t.wants[0];
+    return '<article class="ticket bpick" aria-live="polite">' +
+      '<div class="body">' +
+        '<div class="tagrow"><span class="tag ' + (t.kind === 'series' ? 'series' : '') + '">' + (t.kind === 'series' ? 'SERIES' : 'FILM') + '</span>' +
+          '<span class="meta">' + esc(t.vibes.join(' · ')) + '</span></div>' +
+        '<h2>' + esc(t.title) + '</h2>' +
+        '<div class="meta">' + esc(metaLine(t)) + '</div>' +
+        '<div class="match">' + ICON.match + '<span><b>' + esc(fitText) + '</b>' +
+          (p.also.length ? ' Bonus: it also stamps ' + esc(listText(p.also.map(name))) + '.' : '') + '</span></div>' +
+        (p.matched && p.matched.length ? '<div class="meta">Mood match: ' + esc(listText(p.matched.map(lc))) + '.</div>' : '') +
+        '<p class="why">' + esc(t.why) + '</p>' +
+        (t.flags && t.flags.length ? '<div class="heads-up">Heads up: ' + esc(listText(t.flags)) + '.</div>' : '') +
+        linksHtml(t) +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+          '<button type="button" class="qbtn solid" data-act="bqueue" data-id="' + esc(t.id) + '" data-mood="' + esc(mood) + '" aria-pressed="' + q + '">' + ICON.bookmark(q) + (q ? 'Queued' : 'Queue it') + '</button>' +
+          '<button type="button" class="qbtn" data-act="banother">Another one</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="stub" aria-hidden="true"><span>Stamps</span><b>' + n + '</b><span>' + (n === 1 ? 'square' : 'squares') + '</span></div>' +
+    '</article>';
+  }
+
   function bingoLines(marked) {
     return LINES.filter(function (l) { return marked[l[0]] && marked[l[1]] && marked[l[2]]; });
   }
   function cardGrid(card, interactive) {
-    var wins = {};
+    var wins = {}, pend = interactive ? pendingSquares(card) : {};
     bingoLines(card.marked).forEach(function (l) { l.forEach(function (i) { wins[i] = true; }); });
     return '<div class="bingo" role="group" aria-label="Mood Bingo card">' + card.labels.map(function (lab, i) {
-      var cls = 'sq' + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
-      if (interactive) return '<button type="button" class="' + cls + '" data-act="sq" data-i="' + i + '" aria-pressed="' + card.marked[i] + '">' + esc(lab) + '</button>';
-      return '<div class="' + cls + '" aria-pressed="' + card.marked[i] + '" role="img" aria-label="' + esc(lab) + (card.marked[i] ? ', marked' : '') + '">' + esc(lab) + '</div>';
+      var st = card.marked[i], sel = interactive && has(ui.bsel, i), pd = !st && pend[i];
+      var cls = 'sq' + (st ? ' stamped' : '') + (pd ? ' pending' : '') + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
+      var state = st ? ', stamped' : (pd ? ', waiting in your queue' : '');
+      if (interactive) return '<button type="button" class="' + cls + '" data-act="sq" data-i="' + i + '"' +
+        (st ? ' aria-label="' + esc(lab) + state + '"' : ' aria-pressed="' + sel + '"' + (pd ? ' aria-label="' + esc(lab) + state + '"' : '')) + '>' + esc(lab) + '</button>';
+      return '<div class="' + cls + '" role="img" aria-label="' + esc(lab) + state + '">' + esc(lab) + '</div>';
     }).join('') + '</div>';
   }
 
@@ -693,16 +784,22 @@
         '<h2 class="h2">Mood Bingo</h2>' +
         '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
       '</div>' +
+      '<p class="sub" style="margin:0">Choose up to ' + PICK_MAX + ' squares and we\'ll find one film or series that fits as many as possible. Watch it, tap <b>Watched it</b> in your Queue, and every square it fits gets stamped.</p>' +
       banner +
       cardGrid(c, true) +
-      '<p class="note">' + count + ' of 9 squares · fill a line for a bingo · reshuffling keeps your marked squares</p>' +
+      '<p class="note">' + count + ' of 9 stamped · ' + (Object.keys(pendingSquares(c)).length ? 'outlined squares are waiting in your queue · ' : '') + 'fill a line for a bingo</p>' +
+      '<button type="button" class="btn btn-yellow" data-act="bfind"' + (ui.bsel.length ? '' : ' disabled') + '>' +
+        (ui.bsel.length ? 'Find my film for ' + ui.bsel.length + (ui.bsel.length === 1 ? ' square' : ' squares') : 'Choose a square to start') + '</button>' +
+      ((S.now.length || S.want.length) ? '<p class="note">Your Tonight mood shapes the pick: ' + esc(lc(moodLine())) + '. <a href="#tonight">Change</a></p>'
+        : '<p class="note">Tip: set your mood on <a href="#tonight">Tonight</a> and Bingo will use it too.</p>') +
+      bingoPickHtml() +
       (last ? '<a class="linkbtn" style="align-self:flex-start" href="#bingo-last">Last card: ' + (bingoLines(last.marked).length ? 'Bingo x' + bingoLines(last.marked).length : last.marked.filter(Boolean).length + ' of 9') + ' · See the card</a>' : '') +
       '<h2 class="h2" style="margin-top:6px">Your past picks</h2>' +
       (picks.length ? picks.map(function (p) {
         var t = byId[p.id];
         var how = (p.now && p.now.length ? p.now[0] : '') + (p.want && p.want.length ? (p.now && p.now.length ? ' to ' : 'For ') + lc(p.want[0]) : '');
         var w = S.watched.filter(function (x) { return x.id === p.id; })[0];
-        var pill = w ? (w.result === 'no' ? 'Watched' : 'Mood lifted') : (p.source === 'roulette' ? 'Wildcard' : (inQueue(p.id) ? 'Queued' : 'Ticket'));
+        var pill = w ? (w.result === 'no' ? 'Watched' : 'Mood lifted') : (inQueue(p.id) ? 'Queued' : (p.source === 'roulette' ? 'Wildcard' : (p.source === 'bingo' ? 'Bingo' : 'Ticket')));
         return '<div class="pick"><div style="min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' +
           esc((t.kind === 'series' ? 'Series' : 'Film') + ' · ' + ago(p.at) + (how ? ' · ' + how : '')) + '</div></div><span class="pill">' + pill + '</span></div>';
       }).join('') : '<div class="empty">Your tickets and wildcards will show up here.</div>') +
@@ -932,18 +1029,47 @@
       case 'spin': spin(); break;
       case 'qfilter': ui.filter = v; render(); break;
       case 'qopen': { var id = el.getAttribute('data-id'); ui.open = ui.open === id ? null : id; render(); break; }
-      case 'sq': { var i = +el.getAttribute('data-i'); S.bingo.marked[i] = !S.bingo.marked[i]; save(); render(); break; }
+      case 'sq': {
+        var i = +el.getAttribute('data-i');
+        if (S.bingo.marked[i]) {
+          var by = S.bingo.by && byId[S.bingo.by[i]];
+          toast(by ? 'Stamped by ' + by.title : 'Already stamped');
+          break;
+        }
+        if (has(ui.bsel, i)) ui.bsel = ui.bsel.filter(function (x) { return x !== i; });
+        else if (ui.bsel.length >= PICK_MAX) { toast('Up to ' + PICK_MAX + ' squares at a time'); break; }
+        else ui.bsel.push(i);
+        ui.bpick = null; ui.bshown = [];
+        render(); break;
+      }
+      case 'bfind': case 'banother':
+        if (!ui.bsel.length) break;
+        findBingoPick(); render();
+        var pk = document.querySelector('.bpick');
+        if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        break;
+      case 'bqueue': {
+        var bid = el.getAttribute('data-id'), was = inQueue(bid);
+        queueToggle(bid, el.getAttribute('data-mood'), 'bingo');
+        if (!was && ui.bpick) {
+          var k = ui.bpick.fits.length + ui.bpick.also.length;
+          ui.bsel = [];
+          toast('Queued. Tap Watched it in your Queue afterwards to stamp ' + k + (k === 1 ? ' square' : ' squares'));
+        }
+        render(); break;
+      }
       case 'reshuffle': {
         var keep = S.bingo.labels.filter(function (l, i) { return S.bingo.marked[i]; });
         var fresh = shuffle(BINGO_POOL.filter(function (l) { return !has(S.bingo.labels, l); }));
         if (fresh.length < 9 - keep.length) fresh = fresh.concat(shuffle(BINGO_POOL.filter(function (l) { return !has(keep, l) && !has(fresh, l); })));
         S.bingo.labels = S.bingo.labels.map(function (l, i) { return S.bingo.marked[i] ? l : fresh.shift(); });
+        ui.bsel = []; ui.bpick = null; ui.bshown = [];
         save(); render(); break;
       }
       case 'newcard':
         S.bingo.end = Date.now();
         S.bingoHistory.unshift(S.bingo); S.bingoHistory = S.bingoHistory.slice(0, 12);
-        S.bingo = newCard(); save(); go('quests'); toast('New card, good luck'); break;
+        S.bingo = newCard(); ui.bsel = []; ui.bpick = null; ui.bshown = []; save(); go('quests'); toast('New card, good luck'); break;
       case 'sharecard': {
         var card = el.getAttribute('data-last') === '1' ? S.bingoHistory[0] : S.bingo;
         var n = bingoLines(card.marked).length, rows = [0, 3, 6].map(function (r) {

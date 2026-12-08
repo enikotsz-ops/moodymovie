@@ -342,7 +342,7 @@ def main():
             "year": year,
             "genres": genres[:3],
             "language": langs[0] if langs else None,
-            "subtitled": bool(langs) and "English" not in langs,
+            "subtitled": bool(langs) and not any("English" in l for l in langs),
             "country": countries[0] if countries else None,
             "synopsis": make_synopsis(intros.get(r["wiki_title"], ""), r["extract"]),
             "wants": [WANTS[c] for c in r["wants"]],
