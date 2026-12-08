@@ -1,0 +1,740 @@
+/* Moody Movie beta
+ * A static web app: no server, no accounts. The catalogue ships as data/catalogue.json
+ * (facts from Wikidata, synopses from Wikipedia, mood tags by Moody Movie).
+ * Everything the viewer does is saved in their own browser (localStorage).
+ */
+(function () {
+  'use strict';
+
+  // ---------- config ----------
+  // The link people share from the +1 tab. Set this to wherever the app is hosted.
+  var INVITE_URL = 'https://claude.ai/artifact/4No1k92nPMeX8hPMjZ3fgz';
+  var STORE_KEY = 'moodymovie.v1';
+
+  var FEEL_NOW = ['Tired', 'Restless', 'Sad', 'Anxious', 'Happy', 'Bored', 'Lonely', 'Nostalgic', 'Overwhelmed', 'Heartbroken'];
+  var WANTS = ['Comforted', 'Laughing', 'Calm', 'Curious', 'Thrilled', 'Moved to tears', 'Inspired', 'Mind-blown', 'Romantic', 'Uplifted'];
+  var LENGTHS = ['Under 100 min', 'Up to 2h', 'Any length'];
+  var MODES = ['Movies', 'Series', 'Both'];
+  var VIBES = ['Cosy', 'Weird', 'Epic', 'Funny', 'Tense', 'Tender', 'Wild', 'Dreamy', 'Feel good', 'Jump scare',
+    'Iconic', 'Nostalgic', 'Bittersweet', 'Slow burn', 'Cult classic', 'Hidden gem', 'Date night'];
+  var WHY_LABEL = {
+    'Comforted': "Why it's comforting", 'Laughing': "Why it'll make you laugh", 'Calm': "Why it's calming",
+    'Curious': "Why it'll spark your curiosity", 'Thrilled': "Why it's thrilling", 'Moved to tears': "Why it's moving",
+    'Inspired': "Why it's inspiring", 'Mind-blown': "Why it'll blow your mind", 'Romantic': "Why it's romantic",
+    'Uplifted': "Why it's uplifting"
+  };
+  var BINGO_POOL = ['A film from the 1980s', 'Under 90 minutes', 'Finish a season', 'Picked for a friend',
+    'Watched a blind ticket', 'A 1990s classic', 'Animated', 'A true story', 'Directed by a woman', 'A musical',
+    'Black and white', 'A pilot episode', 'Scared me', 'A documentary', 'Laughed out loud', 'A season finale',
+    'A genre I avoid', 'Something subtitled', 'Made me cry', 'Comfort rewatch', 'A new country'];
+  var LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+
+  var ICON = {
+    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#faee54" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
+    spade: function (size, fill) {
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="' + (fill || '#ffffff') + '" aria-hidden="true"><path d="M12 2C9 6.2 3 9.6 3 14a4.5 4.5 0 0 0 7.7 3.2c-.3 1.9-1.3 3.4-2.7 4.8h8c-1.4-1.4-2.4-2.9-2.7-4.8A4.5 4.5 0 0 0 21 14c0-4.4-6-7.8-9-12z"/></svg>';
+    },
+    bookmark: function (filled) {
+      return '<svg width="16" height="16" viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+    },
+    back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    next: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#faee54" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    chev: '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b8c1e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    match: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>'
+  };
+
+  // ---------- state ----------
+  var catalogue = [];
+  var byId = {};
+  var ui = { rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
+
+  function defaults() {
+    return {
+      mode: 'Both', now: [], want: [], len: 'Any length',
+      tickets: [], seen: [],
+      queue: [],          // {id, mood, at}
+      picks: [],          // {id, at, now, want, source}
+      bingo: newCard(),
+      bingoHistory: [],   // {labels, marked, at, end}
+      watched: []         // {id, at, mood, result: 'yes'|'bit'|'no', now, source}
+    };
+  }
+  function newCard() {
+    var labels = shuffle(BINGO_POOL.slice()).slice(0, 9);
+    return { labels: labels, marked: [false, false, false, false, false, false, false, false, false], at: Date.now() };
+  }
+  var S = load();
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var d = JSON.parse(raw), base = defaults();
+        for (var k in base) if (!(k in d)) d[k] = base[k];
+        return d;
+      }
+    } catch (e) { /* storage may be unavailable, run in memory */ }
+    return defaults();
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+  }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function has(arr, v) { return arr.indexOf(v) !== -1; }
+  function toggleIn(arr, v) { var i = arr.indexOf(v); if (i === -1) arr.push(v); else arr.splice(i, 1); }
+  function lc(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+  function listText(arr) {
+    if (arr.length <= 1) return arr.join('');
+    return arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+  }
+  function hm(min) {
+    if (!min) return '';
+    var h = Math.floor(min / 60), m = min % 60;
+    return h ? h + 'h' + (m ? ' ' + m + 'm' : '') : m + ' min';
+  }
+  function ago(t) {
+    var d = Math.floor((Date.now() - t) / 86400000);
+    if (d <= 0) return 'today';
+    if (d === 1) return 'yesterday';
+    if (d < 7) return d + ' days ago';
+    return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  }
+  function metaLine(t) {
+    var bits = [];
+    if (t.kind === 'film') {
+      if (t.year) bits.push(t.year);
+      if (t.runtime) bits.push(hm(t.runtime));
+    } else {
+      if (t.year) bits.push(t.year + (t.endYear && t.endYear !== t.year ? '–' + t.endYear : (t.endYear ? '' : '–')));
+      if (t.seasons) bits.push(t.seasons + (t.seasons === 1 ? ' season' : ' seasons'));
+      if (t.episodeLength) bits.push('about ' + t.episodeLength + ' min episodes');
+    }
+    if (t.subtitled && t.language) bits.push(t.language);
+    return bits.join(' · ');
+  }
+  function linksHtml(t) {
+    var l = t.links || {}, out = [];
+    if (l.rottenTomatoes) out.push('<a href="' + esc(l.rottenTomatoes) + '" rel="noopener">Rotten Tomatoes ↗</a>');
+    out.push('<a href="https://www.google.com/search?q=' + encodeURIComponent('where to watch ' + t.title + ' ' + (t.year || '')) + '" rel="noopener">Where to watch ↗</a>');
+    if (l.wikipedia) out.push('<a href="' + esc(l.wikipedia) + '" rel="noopener">Wikipedia ↗</a>');
+    return '<div class="links">' + out.join('') + '</div>';
+  }
+  function inQueue(id) {
+    for (var i = 0; i < S.queue.length; i++) if (S.queue[i].id === id) return true;
+    return false;
+  }
+  function queueToggle(id, mood, source) {
+    var t = byId[id];
+    if (!t) return;
+    if (inQueue(id)) {
+      S.queue = S.queue.filter(function (q) { return q.id !== id; });
+      toast('Removed from your queue');
+    } else {
+      S.queue.unshift({ id: id, mood: mood || t.wants[0], at: Date.now(), now: S.now.slice(), source: source || 'ticket' });
+      toast('Queued under ' + lc(mood || t.wants[0]));
+    }
+    save();
+  }
+  function toast(msg) {
+    var app = document.querySelector('.app');
+    var el = document.querySelector('.toast');
+    if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); app.appendChild(el); }
+    el.textContent = msg;
+    clearTimeout(ui.toastTimer);
+    ui.toastTimer = setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2200);
+  }
+  function copyText(text, done) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      done(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } else fallback();
+  }
+  // Copy first (always allowed from a click), then open the phone's share sheet where there is one.
+  // Some embedded browsers refuse Web Share, so the copy is the reliable part.
+  function shareOrCopy(title, text, url, copiedMsg) {
+    var full = text + (url ? ' ' + url : '');
+    copyText(full, function (ok) { toast(ok ? copiedMsg : 'Could not copy, select the text instead'); });
+    if (navigator.share && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      try { navigator.share({ title: title, text: text, url: url || undefined }).catch(function () {}); } catch (e) { /* refused */ }
+    }
+  }
+  function inviteUrl() {
+    if (INVITE_URL) return INVITE_URL;
+    return location.href.split('#')[0];
+  }
+
+  // ---------- watched it ----------
+  var RESULT_TEXT = { yes: 'Yes, it did', bit: 'A little', no: 'Not really' };
+  var ASK = {
+    'Comforted': 'Did it leave you feeling comforted?', 'Laughing': 'Did it make you laugh?',
+    'Calm': 'Did it leave you feeling calm?', 'Curious': 'Did it make you curious?', 'Thrilled': 'Did it thrill you?',
+    'Moved to tears': 'Did it move you?', 'Inspired': 'Did it leave you feeling inspired?', 'Mind-blown': 'Did it blow your mind?',
+    'Romantic': 'Did it leave you feeling romantic?', 'Uplifted': 'Did it leave you feeling uplifted?'
+  };
+  // Bingo squares that can be ticked from the title's facts or the answer. The rest stay manual.
+  function autoSquares(t, w, earlier) {
+    var g = (t.genres || []).join(' ').toLowerCase(), out = [];
+    if (t.kind === 'film' && t.year >= 1980 && t.year <= 1989) out.push('A film from the 1980s');
+    if (t.year >= 1990 && t.year <= 1999) out.push('A 1990s classic');
+    if (t.kind === 'film' && t.runtime && t.runtime < 90) out.push('Under 90 minutes');
+    if (/anim/.test(g)) out.push('Animated');
+    if (/musical/.test(g)) out.push('A musical');
+    if (/documentary/.test(g)) out.push('A documentary');
+    if (/biograph/.test(g)) out.push('A true story');
+    if (t.subtitled) out.push('Something subtitled');
+    if (has(t.flags || [], 'jump scares')) out.push('Scared me');
+    if (w.source === 'roulette') out.push('Watched a blind ticket');
+    if (w.result !== 'no' && w.mood === 'Laughing') out.push('Laughed out loud');
+    if (w.result !== 'no' && w.mood === 'Moved to tears') out.push('Made me cry');
+    if (t.country && !earlier.some(function (e) { var x = byId[e.id]; return x && x.country === t.country; })) out.push('A new country');
+    return out;
+  }
+  function markWatched(id, result) {
+    var q = S.queue.filter(function (x) { return x.id === id; })[0], t = byId[id];
+    if (!q || !t) return;
+    var earlier = S.watched.slice();
+    var w = { id: id, at: Date.now(), mood: q.mood, result: result, now: q.now || [], source: q.source || 'ticket' };
+    S.watched.unshift(w);
+    S.watched = S.watched.slice(0, 200);
+    S.queue = S.queue.filter(function (x) { return x.id !== id; });
+    var ticked = [];
+    autoSquares(t, w, earlier).forEach(function (lab) {
+      var i = S.bingo.labels.indexOf(lab);
+      if (i !== -1 && !S.bingo.marked[i]) { S.bingo.marked[i] = true; ticked.push(lab); }
+    });
+    ui.rate = null; ui.open = null;
+    save(); render();
+    toast(ticked.length ? 'Bingo: ticked ' + listText(ticked.map(lc)) : (result === 'no' ? 'Noted. We won\'t suggest it again' : 'Glad it helped. Saved to your picks'));
+  }
+  function watchedDuring(card) {
+    return S.watched.filter(function (w) { return w.at >= card.at && (!card.end || w.at <= card.end); });
+  }
+
+  // ---------- matching ----------
+  function score(t, ctx) {
+    var sc = 0, wants = ctx.want, now = ctx.now, f = t.flags || [], att = t.attention || 3;
+    var matched = [];
+    wants.forEach(function (w) {
+      var i = t.wants.indexOf(w);
+      if (i !== -1) { sc += 4 + (i === 0 ? 1.5 : 0); matched.push(w); }
+    });
+    if (wants.length && !matched.length) sc -= 6;
+    var wantsTears = has(wants, 'Moved to tears');
+    var scary = has(f, 'jump scares') || has(f, 'gore');
+    now.forEach(function (n) {
+      switch (n) {
+        case 'Tired': sc += att <= 2 ? 2 : (att >= 4 ? -3 : 0); break;
+        case 'Overwhelmed':
+          sc += att <= 2 ? 2 : (att >= 4 ? -3 : 0);
+          if (scary || has(f, 'violence')) sc -= 3;
+          break;
+        case 'Anxious':
+          if (scary) sc -= 4;
+          if (has(t.vibes, 'Tense') || has(t.vibes, 'Jump scare')) sc -= 2;
+          if (has(t.wants, 'Calm') || has(t.wants, 'Comforted')) sc += 1;
+          break;
+        case 'Sad':
+          if (has(f, 'sad ending') && !wantsTears) sc -= 3;
+          if (has(t.wants, 'Uplifted') || has(t.wants, 'Comforted')) sc += 1;
+          break;
+        case 'Heartbroken':
+          if (has(t.wants, 'Romantic') && !has(wants, 'Romantic')) sc -= 2;
+          if (has(f, 'sad ending') && !wantsTears) sc -= 2;
+          if (has(t.wants, 'Laughing') || has(t.wants, 'Uplifted')) sc += 1;
+          break;
+        case 'Lonely':
+          if (has(t.wants, 'Comforted') || has(t.vibes, 'Cosy') || has(t.vibes, 'Feel good')) sc += 1.5;
+          break;
+        case 'Nostalgic':
+          if (has(t.vibes, 'Nostalgic') || has(t.vibes, 'Iconic')) sc += 2;
+          if (t.year && t.year < 2005) sc += 1;
+          break;
+        case 'Bored':
+          if (has(t.wants, 'Curious') || has(t.wants, 'Mind-blown') || has(t.wants, 'Thrilled')) sc += 1;
+          if (has(t.vibes, 'Wild') || has(t.vibes, 'Weird')) sc += 1;
+          break;
+        case 'Restless':
+          if (has(t.wants, 'Thrilled') || has(t.wants, 'Laughing')) sc += 1;
+          if (att <= 3) sc += 1;
+          if (has(t.vibes, 'Slow burn')) sc -= 2;
+          break;
+        case 'Happy':
+          if (has(t.wants, 'Laughing') || has(t.wants, 'Uplifted')) sc += 0.5;
+          break;
+      }
+    });
+    if (has(ctx.avoid, t.id)) sc -= 8;
+    if (inQueue(t.id)) sc -= 1;
+    if (S.watched.some(function (w) { return w.id === t.id; })) sc -= 5;
+    sc += Math.random() * 1.6;
+    return { t: t, score: sc, matched: matched };
+  }
+  function fitsLength(t) {
+    if (t.kind !== 'film' || !t.runtime) return true;
+    if (S.len === 'Under 100 min') return t.runtime < 100;
+    if (S.len === 'Up to 2h') return t.runtime <= 120;
+    return true;
+  }
+  function printTickets(fresh) {
+    var ctx = { want: S.want, now: S.now, avoid: fresh ? S.seen.slice(-24) : [] };
+    var films = [], series = [];
+    catalogue.forEach(function (t) {
+      if (t.kind === 'film') { if (fitsLength(t)) films.push(score(t, ctx)); }
+      else series.push(score(t, ctx));
+    });
+    var byScore = function (a, b) { return b.score - a.score; };
+    films.sort(byScore); series.sort(byScore);
+    var picks;
+    if (S.mode === 'Movies') picks = films.slice(0, 2);
+    else if (S.mode === 'Series') picks = series.slice(0, 2);
+    else picks = [films[0], series[0]].filter(Boolean);
+    S.tickets = picks.map(function (p) { return { id: p.t.id, matched: p.matched }; });
+    picks.forEach(function (p) {
+      S.seen.push(p.t.id);
+      S.picks.unshift({ id: p.t.id, at: Date.now(), now: S.now.slice(), want: S.want.slice(), source: 'ticket' });
+    });
+    S.seen = S.seen.slice(-60);
+    S.picks = S.picks.slice(0, 40);
+    save();
+  }
+  function moodLine() {
+    var a = S.now.length ? listText(S.now.map(function (x, i) { return i ? lc(x) : x; })) : '';
+    var b = S.want.length ? 'want to feel ' + listText(S.want.map(lc)) : '';
+    if (a && b) return a + ', ' + b;
+    if (a) return a + ', open to anything';
+    if (b) return b.charAt(0).toUpperCase() + b.slice(1);
+    return 'Open to anything tonight';
+  }
+
+  // ---------- screens ----------
+  function viewTonight() {
+    var seg = MODES.map(function (m) {
+      return '<button type="button" data-act="mode" data-v="' + m + '" aria-pressed="' + (S.mode === m) + '">' + m + '</button>';
+    }).join('');
+    function chips(list, key) {
+      return list.map(function (v) {
+        return '<button type="button" class="chip" data-act="chip" data-key="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + has(S[key], v) + '">' + esc(v) + '</button>';
+      }).join('');
+    }
+    var len = S.mode === 'Series' ? '' :
+      '<div class="group" role="group" aria-labelledby="l-len"><p class="label" id="l-len">How much time?</p><div class="chips grid3">' +
+      LENGTHS.map(function (v) { return '<button type="button" class="chip" data-act="len" data-v="' + v + '" aria-pressed="' + (S.len === v) + '">' + v + '</button>'; }).join('') +
+      '</div></div>';
+    return '<section class="screen">' +
+      '<p class="brand">' + ICON.moon + 'MOODY MOVIE</p>' +
+      '<h1 class="h-ask">What\'s the mood tonight?</h1>' +
+      '<div class="seg" role="group" aria-label="What to watch">' + seg + '</div>' +
+      '<div class="group" role="group" aria-labelledby="l-now"><p class="label" id="l-now">Right now I feel</p><div class="chips">' + chips(FEEL_NOW, 'now') + '</div></div>' +
+      '<div class="group" role="group" aria-labelledby="l-want"><p class="label" id="l-want">By the end I want to feel</p><div class="chips">' + chips(WANTS, 'want') + '</div></div>' +
+      len +
+      '<div class="cta">' +
+        '<button type="button" class="btn btn-yellow" data-act="print">Print my tickets</button>' +
+        '<a class="btn btn-red" href="#roulette">' + ICON.spade(20) + 'All on red</a>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function ticketHtml(tk, n) {
+    var t = byId[tk.id];
+    if (!t) return '';
+    var q = inQueue(t.id);
+    var mood = (tk.matched && tk.matched[0]) || t.wants[0];
+    var matchText = tk.matched && tk.matched.length
+      ? '<b>Mood match:</b> ' + esc(listText(tk.matched.map(lc))) + '.'
+      : '<b>Also good for:</b> ' + esc(listText(t.wants.slice(0, 2).map(lc))) + '.';
+    var heads = t.flags && t.flags.length ? '<div class="heads-up">Heads up: ' + esc(listText(t.flags)) + '.</div>' : '';
+    return '<article class="ticket">' +
+      '<div class="body">' +
+        '<div class="tagrow"><span class="tag ' + (t.kind === 'series' ? 'series' : '') + '">' + (t.kind === 'series' ? 'SERIES' : 'FILM') + '</span>' +
+          '<span class="meta">' + esc(t.vibes.join(' · ')) + '</span></div>' +
+        '<h2>' + esc(t.title) + '</h2>' +
+        '<div class="meta">' + esc(metaLine(t)) + '</div>' +
+        '<p class="why">' + esc(t.why) + '</p>' +
+        '<div class="match">' + ICON.match + '<span>' + matchText + '</span></div>' +
+        heads +
+        linksHtml(t) +
+        '<button type="button" class="qbtn" data-act="queue" data-src="ticket" data-id="' + esc(t.id) + '" data-mood="' + esc(mood) + '" aria-pressed="' + q + '">' + ICON.bookmark(q) + (q ? 'Queued' : 'Queue it') + '</button>' +
+      '</div>' +
+      '<div class="stub" aria-hidden="true"><span>Ticket</span><b>' + (n < 10 ? '0' + n : n) + '</b><span>Admit one</span></div>' +
+    '</article>';
+  }
+
+  function viewTickets() {
+    if (!S.tickets.length) printTickets(false);
+    return '<section class="screen">' +
+      '<div class="head"><a class="back" href="#tonight" aria-label="Back to mood check-in">' + ICON.back + '</a>' +
+        '<div style="flex:1"><h1 class="h1">Tonight\'s tickets</h1><div class="sub">' + esc(moodLine()) + '</div></div></div>' +
+      S.tickets.map(function (tk, i) { return ticketHtml(tk, i + 1); }).join('') +
+      '<a class="wild" href="#roulette"><div class="spade-dot">' + ICON.spade(26) + '</div>' +
+        '<div style="flex:1"><div class="h2">Wildcard roulette</div><div class="sub">Not feeling these? Spin for a surprise film or series.</div></div>' + ICON.next + '</a>' +
+      '<div class="two">' +
+        '<button type="button" class="btn" data-act="more">New picks</button>' +
+        '<button type="button" class="btn" data-act="party">Send to watch party</button>' +
+      '</div>' +
+      '<p class="note">Queue it, then tap Watched it in your Queue afterwards. We stop suggesting what you have seen, and your bingo squares tick themselves.</p>' +
+    '</section>';
+  }
+
+  function viewRoulette() {
+    var n = VIBES.length, seg = 360 / n;
+    var stops = VIBES.map(function (v, i) {
+      var c = i === n - 1 ? '#1e5a6e' : (i % 2 ? '#3f2c7a' : '#25306e');
+      return c + ' ' + (i * seg).toFixed(3) + 'deg ' + ((i + 1) * seg).toFixed(3) + 'deg';
+    }).join(',');
+    var labels = VIBES.map(function (v, i) {
+      var deg = i * seg + seg / 2;
+      // labels on the left half turn the other way so they never read upside down
+      var flip = deg > 180 ? 90 : -90;
+      return '<span class="lbl" style="transform: rotate(' + deg.toFixed(2) + 'deg) translateY(-104px) rotate(' + flip + 'deg)">' + esc(v) + '</span>';
+    }).join('');
+    var kinds = ['Films', 'Series', 'Either'].map(function (k) {
+      return '<button type="button" data-act="wkind" data-v="' + k + '" aria-pressed="' + (ui.wheelKind === k) + '">' + k + '</button>';
+    }).join('');
+    var res = '';
+    if (ui.spun && !ui.spinning) {
+      var t = byId[ui.spun.id];
+      var q = inQueue(t.id);
+      res = '<article class="card result" aria-live="polite">' +
+        '<div class="tagrow"><span class="tag ' + (t.kind === 'series' ? 'series' : '') + '">' + (t.kind === 'series' ? 'SERIES' : 'FILM') + '</span>' +
+          '<span class="meta">Landed on ' + esc(ui.spun.vibe) + '</span></div>' +
+        '<h2 class="h2" style="font-size:26px">' + esc(t.title) + '</h2>' +
+        '<div class="meta">' + esc(metaLine(t)) + '</div>' +
+        '<p class="why">' + esc(t.why) + '</p>' +
+        (t.flags && t.flags.length ? '<div class="heads-up">Heads up: ' + esc(listText(t.flags)) + '.</div>' : '') +
+        linksHtml(t) +
+        '<div class="two">' +
+          '<button type="button" class="qbtn solid" style="min-height:46px;justify-content:center;align-self:stretch" data-act="queue" data-src="roulette" data-id="' + esc(t.id) + '" data-mood="' + esc(t.wants[0]) + '" aria-pressed="' + q + '">' + ICON.bookmark(q) + (q ? 'Queued' : 'Queue it') + '</button>' +
+          '<button type="button" class="btn" data-act="spin">Spin again</button>' +
+        '</div>' +
+      '</article>';
+    } else if (!ui.spinning) {
+      res = '<p class="sub" style="text-align:center">Tap the spade to spin. Wherever it stops is tonight\'s wildcard.</p>';
+    } else {
+      res = '<p class="sub" style="text-align:center">Spinning…</p>';
+    }
+    return '<section class="screen">' +
+      '<div class="head"><a class="back" href="#tonight" aria-label="Back to Tonight">' + ICON.back + '</a>' +
+        '<h1 class="h1" style="flex:1">Wildcard roulette</h1></div>' +
+      '<div class="seg" role="group" aria-label="Spin for">' + kinds + '</div>' +
+      '<div class="wheel-wrap"><div class="pointer" aria-hidden="true"></div>' +
+        '<div class="wheel"><div class="disc" id="disc" style="background: conic-gradient(' + stops + '); transform: rotate(' + ui.angle + 'deg)">' + labels + '</div>' +
+        '<button type="button" class="hub" data-act="spin" aria-label="Spin the wheel"' + (ui.spinning ? ' disabled' : '') + '>' + ICON.spade(40) + '</button></div>' +
+      '</div>' +
+      res +
+    '</section>';
+  }
+
+  function viewQueue() {
+    var items = S.queue.filter(function (q) { return byId[q.id]; });
+    var moods = WANTS.filter(function (w) { return items.some(function (q) { return q.mood === w; }); });
+    if (ui.filter !== 'All' && !has(moods, ui.filter)) ui.filter = 'All';
+    var chips = ['All'].concat(moods).map(function (m) {
+      return '<button type="button" class="chip" data-act="qfilter" data-v="' + esc(m) + '" aria-pressed="' + (ui.filter === m) + '">' + esc(m) + '</button>';
+    }).join('');
+    var body;
+    if (!items.length) {
+      body = '<div class="empty">Nothing queued yet.<br>Print some tickets or spin the roulette, then tap <b>Queue it</b> to save a title for later.<br><br><a class="btn btn-yellow" href="#tonight">Go to Tonight</a></div>';
+    } else {
+      body = moods.filter(function (m) { return ui.filter === 'All' || ui.filter === m; }).map(function (m) {
+        var list = items.filter(function (q) { return q.mood === m; });
+        return '<section class="qgroup"><h2>' + esc(m) + ' <span>' + list.length + '</span></h2>' +
+          list.map(function (q) {
+            var t = byId[q.id], open = ui.open === q.id, pid = 'q-' + t.id;
+            return '<div class="qitem">' +
+              '<button type="button" class="qrow" data-act="qopen" data-id="' + esc(t.id) + '" aria-expanded="' + open + '" aria-controls="' + esc(pid) + '">' +
+                '<span class="tag ' + (t.kind === 'series' ? 'series' : '') + '">' + (t.kind === 'series' ? 'SERIES' : 'FILM') + '</span>' +
+                '<span style="flex:1;min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' + esc(metaLine(t)) + '</div></span>' +
+                ICON.chev +
+              '</button>' +
+              (open ? '<div class="qmore" id="' + esc(pid) + '">' +
+                '<p>' + esc(t.synopsis) + '</p>' +
+                '<div class="src">Synopsis adapted from <a href="' + esc(t.links.wikipedia) + '" rel="noopener">Wikipedia</a> (CC BY-SA 4.0)</div>' +
+                '<div class="whybox"><b>' + esc(WHY_LABEL[m] || 'Why it fits') + '</b>' + esc(t.why) + '</div>' +
+                (t.flags && t.flags.length ? '<div class="heads-up">Heads up: ' + esc(listText(t.flags)) + '.</div>' : '') +
+                linksHtml(t) +
+                (ui.rate === t.id
+                  ? '<div class="rate" role="group" aria-label="Did it work?"><p class="label" style="font-size:16px">' + esc(ASK[m] || 'Did it help your mood?') + '</p><div class="chips">' +
+                      ['yes', 'bit', 'no'].map(function (r) { return '<button type="button" class="chip" data-act="rate" data-id="' + esc(t.id) + '" data-v="' + r + '">' + RESULT_TEXT[r] + '</button>'; }).join('') +
+                    '</div><button type="button" class="linkbtn" style="align-self:flex-start" data-act="watched" data-id="' + esc(t.id) + '">Not yet, cancel</button></div>'
+                  : '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
+                      '<button type="button" class="qbtn" data-act="watched" data-id="' + esc(t.id) + '">Watched it</button>' +
+                      '<button type="button" class="linkbtn" data-act="unqueue" data-id="' + esc(t.id) + '">Remove from queue</button>' +
+                    '</div>') +
+              '</div>' : '') +
+            '</div>';
+          }).join('') + '</section>';
+      }).join('');
+    }
+    return '<section class="screen">' +
+      '<h1 class="h1">Queue</h1>' +
+      (items.length ? '<div class="chips row" role="group" aria-label="Filter by mood">' + chips + '</div>' : '') +
+      body +
+    '</section>';
+  }
+
+  function bingoLines(marked) {
+    return LINES.filter(function (l) { return marked[l[0]] && marked[l[1]] && marked[l[2]]; });
+  }
+  function cardGrid(card, interactive) {
+    var wins = {};
+    bingoLines(card.marked).forEach(function (l) { l.forEach(function (i) { wins[i] = true; }); });
+    return '<div class="bingo" role="group" aria-label="Mood Bingo card">' + card.labels.map(function (lab, i) {
+      var cls = 'sq' + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
+      if (interactive) return '<button type="button" class="' + cls + '" data-act="sq" data-i="' + i + '" aria-pressed="' + card.marked[i] + '">' + esc(lab) + '</button>';
+      return '<div class="' + cls + '" aria-pressed="' + card.marked[i] + '" role="img" aria-label="' + esc(lab) + (card.marked[i] ? ', marked' : '') + '">' + esc(lab) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function viewQuests() {
+    var c = S.bingo, count = c.marked.filter(Boolean).length, lines = bingoLines(c.marked).length;
+    var last = S.bingoHistory[0];
+    var picks = S.picks.filter(function (p) { return byId[p.id]; }).slice(0, 6);
+    var banner = lines ? '<div class="banner"><span><b>Bingo' + (lines > 1 ? ' x' + lines : '') + '!</b> You filled a line.</span><a class="btn btn-yellow" style="min-height:40px" href="#bingo">See the card</a></div>' : '';
+    return '<section class="screen">' +
+      '<h1 class="h1">Quests</h1>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+        '<h2 class="h2">Mood Bingo</h2>' +
+        '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
+      '</div>' +
+      banner +
+      cardGrid(c, true) +
+      '<p class="note">' + count + ' of 9 squares · fill a line for a bingo · reshuffling keeps your marked squares</p>' +
+      (last ? '<a class="linkbtn" style="align-self:flex-start" href="#bingo-last">Last card: ' + (bingoLines(last.marked).length ? 'Bingo x' + bingoLines(last.marked).length : last.marked.filter(Boolean).length + ' of 9') + ' · See the card</a>' : '') +
+      '<h2 class="h2" style="margin-top:6px">Your past picks</h2>' +
+      (picks.length ? picks.map(function (p) {
+        var t = byId[p.id];
+        var how = (p.now && p.now.length ? p.now[0] : '') + (p.want && p.want.length ? (p.now && p.now.length ? ' to ' : 'For ') + lc(p.want[0]) : '');
+        var w = S.watched.filter(function (x) { return x.id === p.id; })[0];
+        var pill = w ? (w.result === 'no' ? 'Watched' : 'Mood lifted') : (p.source === 'roulette' ? 'Wildcard' : (inQueue(p.id) ? 'Queued' : 'Ticket'));
+        return '<div class="pick"><div style="min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' +
+          esc((t.kind === 'series' ? 'Series' : 'Film') + ' · ' + ago(p.at) + (how ? ' · ' + how : '')) + '</div></div><span class="pill">' + pill + '</span></div>';
+      }).join('') : '<div class="empty">Your tickets and wildcards will show up here.</div>') +
+    '</section>';
+  }
+
+  function viewBingo(useLast) {
+    var card = useLast ? S.bingoHistory[0] : S.bingo;
+    if (!card) { location.hash = '#quests'; return ''; }
+    var lines = bingoLines(card.marked).length, filled = card.marked.filter(Boolean).length;
+    var nights = watchedDuring(card), lifted = nights.filter(function (w) { return w.result !== 'no'; });
+    var best = nights.filter(function (w) { return w.result === 'yes'; })[0];
+    var extra = nights.length
+      ? '<div class="tiles"><div class="tile"><b>' + lifted.length + '/' + nights.length + '</b><span>' + (nights.length === 1 ? 'night' : 'nights') + ' mood lifted</span></div>' +
+          '<div class="tile"><span>Best mood lift</span><b style="font-size:18px;margin-top:4px">' + esc(best && byId[best.id] ? byId[best.id].title : 'Not yet') + '</b></div></div>'
+      : '<p class="note">Tap Watched it in your Queue after a film or episode, and this card will show how many nights lifted your mood.</p>';
+    return '<section class="screen">' +
+      '<div class="head"><a class="back" href="#quests" aria-label="Back to Quests">' + ICON.back + '</a>' +
+        '<div style="flex:1"><h1 class="h1">' + (useLast ? 'Last card' : 'Your card') + '</h1><div class="sub">Started ' + esc(ago(card.at)) + '</div></div></div>' +
+      '<p class="big">' + (lines ? 'BINGO' + (lines > 1 ? ' x' + lines : '') : 'No bingo yet') + '</p>' +
+      cardGrid(card, false) +
+      '<div class="tiles"><div class="tile"><b>' + filled + '/9</b><span>squares filled</span></div>' +
+        '<div class="tile"><b>' + lines + '</b><span>' + (lines === 1 ? 'line' : 'lines') + ' completed</span></div></div>' +
+      extra +
+      '<div class="two">' +
+        '<button type="button" class="btn" data-act="sharecard" data-last="' + (useLast ? 1 : 0) + '">Share card</button>' +
+        (useLast ? '<a class="btn" href="#quests">Back</a>' : '<button type="button" class="btn btn-yellow" data-act="newcard">Start new card</button>') +
+      '</div>' +
+    '</section>';
+  }
+
+  function viewPlus() {
+    return '<section class="screen">' +
+      '<h1 class="h1">Bring a +1</h1>' +
+      '<div class="card invite">' +
+        '<h2 class="h2">Invite another moody movie buff</h2>' +
+        '<p class="sub" style="margin:0">Movie nights are better with someone who gets your mood. Send them the link.</p>' +
+        '<label class="sr-only" for="invite">Your invite link</label>' +
+        '<input id="invite" type="text" readonly value="' + esc(inviteUrl()) + '">' +
+        '<div class="two">' +
+          '<button type="button" class="btn btn-yellow" data-act="copyinvite">Copy link</button>' +
+          '<button type="button" class="btn" data-act="shareinvite">Share link</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<h2 class="h2" style="font-size:18px">About this beta</h2>' +
+        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue and bingo card stay in this browser only. There are no accounts yet.</p>' +
+        '<p class="foot">Film and series facts from <a href="https://www.wikidata.org" rel="noopener">Wikidata</a> (CC0). Synopses from <a href="https://en.wikipedia.org" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), linked per title. Mood tags and notes by Moody Movie. Rotten Tomatoes and other sites are linked for reference only and are not affiliated.</p>' +
+        '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="reset">Clear my data on this device</button>' +
+      '</div>' +
+    '</section>';
+  }
+
+  // ---------- router ----------
+  var ROUTES = {
+    tonight: { tab: 'tonight', view: viewTonight },
+    tickets: { tab: 'tonight', view: viewTickets },
+    roulette: { tab: 'tonight', view: viewRoulette },
+    queue: { tab: 'queue', view: viewQueue },
+    quests: { tab: 'quests', view: viewQuests },
+    bingo: { tab: 'quests', view: function () { return viewBingo(false); } },
+    'bingo-last': { tab: 'quests', view: function () { return viewBingo(true); } },
+    plus: { tab: 'plus', view: viewPlus }
+  };
+  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', plus: 'Bring a +1' };
+  var current = null;
+
+  function route() {
+    var name = (location.hash || '#tonight').slice(1);
+    if (!ROUTES[name]) name = 'tonight';
+    var changed = name !== current;
+    current = name;
+    render();
+    document.title = 'Moody Movie · ' + TITLES[name];
+    Array.prototype.forEach.call(document.querySelectorAll('nav.tabs a'), function (a) {
+      if (a.getAttribute('data-tab') === ROUTES[name].tab) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    if (changed) {
+      var main = document.getElementById('main');
+      main.scrollTop = 0;
+      main.focus({ preventScroll: true });
+    }
+  }
+  function render() {
+    var main = document.getElementById('main');
+    var keep = main.scrollTop;
+    main.innerHTML = ROUTES[current].view();
+    main.scrollTop = keep;
+  }
+  function go(name) {
+    if (location.hash === '#' + name) route();
+    else location.hash = '#' + name;
+  }
+
+  // ---------- roulette ----------
+  function spin() {
+    if (ui.spinning) return;
+    var kind = ui.wheelKind === 'Films' ? 'film' : (ui.wheelKind === 'Series' ? 'series' : null);
+    // only land on vibes that have something to show
+    var options = [];
+    VIBES.forEach(function (v, k) {
+      var pool = catalogue.filter(function (t) { return has(t.vibes, v) && (!kind || t.kind === kind); });
+      if (pool.length) options.push({ k: k, vibe: v, pool: pool });
+    });
+    if (!options.length) return;
+    var o = options[Math.floor(Math.random() * options.length)];
+    var recent = S.seen.slice(-20);
+    var fresh = o.pool.filter(function (t) { return !has(recent, t.id); });
+    var list = fresh.length ? fresh : o.pool;
+    var t = list[Math.floor(Math.random() * list.length)];
+    var seg = 360 / VIBES.length, centre = o.k * seg + seg / 2, a = ui.angle;
+    ui.angle = a - (((a % 360) + 360) % 360) + 1800 + (360 - centre);
+    ui.spinning = true;
+    ui.spun = { id: t.id, vibe: o.vibe };
+    render();
+    var disc = document.getElementById('disc');
+    if (disc) {
+      disc.style.transform = 'rotate(' + (a) + 'deg)';
+      void disc.offsetWidth; // let the browser register the start angle before animating
+      disc.style.transform = 'rotate(' + ui.angle + 'deg)';
+    }
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(function () {
+      ui.spinning = false;
+      S.seen.push(t.id); S.seen = S.seen.slice(-60);
+      S.picks.unshift({ id: t.id, at: Date.now(), now: S.now.slice(), want: [], source: 'roulette' });
+      S.picks = S.picks.slice(0, 40);
+      save();
+      if (current === 'roulette') render();
+    }, reduce ? 50 : 3300);
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
+    switch (act) {
+      case 'mode': S.mode = v; save(); render(); break;
+      case 'chip': toggleIn(S[el.getAttribute('data-key')], v); save(); render(); break;
+      case 'len': S.len = v; save(); render(); break;
+      case 'print': printTickets(true); go('tickets'); break;
+      case 'more': printTickets(true); render(); document.getElementById('main').scrollTop = 0; break;
+      case 'queue': queueToggle(el.getAttribute('data-id'), el.getAttribute('data-mood'), el.getAttribute('data-src')); render(); break;
+      case 'watched': { var wid = el.getAttribute('data-id'); ui.rate = ui.rate === wid ? null : wid; render(); break; }
+      case 'rate': markWatched(el.getAttribute('data-id'), el.getAttribute('data-v')); break;
+      case 'unqueue': queueToggle(el.getAttribute('data-id')); ui.open = null; render(); break;
+      case 'party': {
+        var names = S.tickets.map(function (tk) { var t = byId[tk.id]; return t ? t.title + (t.year ? ' (' + t.year + ')' : '') : ''; }).filter(Boolean);
+        shareOrCopy('Watch party', 'Tonight\'s Moody Movie tickets: ' + listText(names) + '. Which one?', inviteUrl(), 'Copied, paste it into your group chat');
+        break;
+      }
+      case 'wkind': ui.wheelKind = v; ui.spun = null; render(); break;
+      case 'spin': spin(); break;
+      case 'qfilter': ui.filter = v; render(); break;
+      case 'qopen': { var id = el.getAttribute('data-id'); ui.open = ui.open === id ? null : id; render(); break; }
+      case 'sq': { var i = +el.getAttribute('data-i'); S.bingo.marked[i] = !S.bingo.marked[i]; save(); render(); break; }
+      case 'reshuffle': {
+        var keep = S.bingo.labels.filter(function (l, i) { return S.bingo.marked[i]; });
+        var fresh = shuffle(BINGO_POOL.filter(function (l) { return !has(S.bingo.labels, l); }));
+        if (fresh.length < 9 - keep.length) fresh = fresh.concat(shuffle(BINGO_POOL.filter(function (l) { return !has(keep, l) && !has(fresh, l); })));
+        S.bingo.labels = S.bingo.labels.map(function (l, i) { return S.bingo.marked[i] ? l : fresh.shift(); });
+        save(); render(); break;
+      }
+      case 'newcard':
+        S.bingo.end = Date.now();
+        S.bingoHistory.unshift(S.bingo); S.bingoHistory = S.bingoHistory.slice(0, 12);
+        S.bingo = newCard(); save(); go('quests'); toast('New card, good luck'); break;
+      case 'sharecard': {
+        var card = el.getAttribute('data-last') === '1' ? S.bingoHistory[0] : S.bingo;
+        var n = bingoLines(card.marked).length, rows = [0, 3, 6].map(function (r) {
+          return [0, 1, 2].map(function (c) { return card.marked[r + c] ? '🟨' : '⬛'; }).join('');
+        }).join('\n');
+        shareOrCopy('Mood Bingo', 'My Moody Movie bingo card' + (n ? ': BINGO' + (n > 1 ? ' x' + n : '') : '') + '\n' + rows + '\n', inviteUrl(), 'Card copied');
+        break;
+      }
+      case 'copyinvite': {
+        var input = document.getElementById('invite');
+        copyText(inviteUrl(), function (ok) {
+          if (ok) { el.textContent = 'Copied'; toast('Link copied'); setTimeout(function () { el.textContent = 'Copy link'; }, 2000); }
+          else { input.focus(); input.select(); toast('Press and hold to copy'); }
+        });
+        break;
+      }
+      case 'shareinvite':
+        shareOrCopy('Moody Movie', 'Pick a film or series by how you feel tonight. Come be my +1 on Moody Movie:', inviteUrl(), 'Invite copied');
+        break;
+      case 'reset':
+        // two taps instead of a confirm() dialog, which some embedded browsers block
+        if (el.getAttribute('data-armed') !== '1') {
+          el.setAttribute('data-armed', '1');
+          el.textContent = 'Tap again to clear your queue, picks and bingo cards';
+          break;
+        }
+        S = defaults(); save(); render(); toast('Cleared');
+        break;
+    }
+  });
+  window.addEventListener('hashchange', route);
+
+  // ---------- boot ----------
+  fetch('data/catalogue.json')
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (d) {
+      catalogue = Array.isArray(d) ? d : (d.titles || []);
+      catalogue.forEach(function (t) { byId[t.id] = t; });
+      S.queue = S.queue.filter(function (q) { return byId[q.id]; });
+      route();
+    })
+    .catch(function (err) {
+      document.getElementById('main').innerHTML = '<div class="empty">Could not load the catalogue (' + esc(err.message) + ').<br>If you opened this file directly, serve the folder over http instead, for example with <code>python3 -m http.server</code>.</div>';
+    });
+})();
