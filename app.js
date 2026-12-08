@@ -11,7 +11,7 @@
   var INVITE_URL = 'https://enikotsz-ops.github.io/moodymovie/';
   // Beta list signup: emails go into a Google Sheet through the small script in tools/google-sheet/signup.gs.
   // Paste the script's Web app URL (ending in /exec) into action. Empty shows "Signups open soon".
-  var SIGNUP = { action: 'https://script.google.com/a/macros/enikotarkany.com/s/AKfycbzkVllil2lOMh4PBaiTSPivDmWlazRJcxdPbOyRKTRbX9DraE8MUvqB0f7bMjqKzZwVGQ/exec', emailField: 'email' };
+  var SIGNUP = { action: 'https://script.google.com/macros/s/AKfycbzkVllil2lOMh4PBaiTSPivDmWlazRJcxdPbOyRKTRbX9DraE8MUvqB0f7bMjqKzZwVGQ/exec', emailField: 'email' };
   var STORE_KEY = 'moodymovie.v1';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
