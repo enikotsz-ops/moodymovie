@@ -712,17 +712,10 @@
     if (!best || !best.fits.length) { ui.bpick = { none: true, sel: sel }; return; }
     var t = best.t;
     ui.bshown.push(t.id);
-    ui.bpick = { id: t.id, sel: sel, fits: best.fits, matched: best.matched,
-      also: fitsOnCard(t, card, 'yes').filter(function (i) { return !has(sel, i); }) };
+    ui.bpick = { id: t.id, sel: sel, fits: best.fits, matched: best.matched };
     S.picks.unshift({ id: t.id, at: Date.now(), now: S.now.slice(), want: S.want.slice(), source: 'bingo' });
     S.picks = S.picks.slice(0, 40);
     save();
-  }
-  // Squares that something already in your queue would stamp.
-  function pendingSquares(card) {
-    var out = {};
-    S.queue.forEach(function (q) { var t = byId[q.id]; if (t) fitsOnCard(t, card, 'yes').forEach(function (i) { out[i] = true; }); });
-    return out;
   }
   function bingoPickHtml() {
     var p = ui.bpick, card = S.bingo;
@@ -731,10 +724,8 @@
     if (p.none) return '<div class="empty bpick">Nothing in the catalogue fits ' + (p.sel.length > 1 ? 'any of those squares' : 'that square') + ' with your avoid list. Try another square.</div>';
     var t = byId[p.id];
     if (!t) return '';
-    var q = inQueue(t.id), n = p.fits.length + p.also.length;
-    var fitText = p.fits.length === p.sel.length
-      ? (p.sel.length === 1 ? 'Fits your square: ' + name(p.fits[0]) + '.' : 'Fits all ' + p.sel.length + ' of your squares: ' + listText(p.fits.map(name)) + '.')
-      : 'Closest match: fits ' + p.fits.length + ' of your ' + p.sel.length + ' squares, ' + listText(p.fits.map(name)) + '.';
+    var q = inQueue(t.id);
+    var fitText = (p.fits.length === p.sel.length ? 'Fits ' : 'Fits ' + p.fits.length + ' of ' + p.sel.length + ': ') + listText(p.fits.map(name)) + '.';
     var mood = (p.matched && p.matched[0]) || t.wants[0];
     return '<article class="ticket bpick" aria-live="polite">' +
       '<div class="body">' +
@@ -742,9 +733,7 @@
           '<span class="meta">' + esc(t.vibes.join(' · ')) + '</span></div>' +
         '<h2>' + esc(t.title) + '</h2>' +
         '<div class="meta">' + esc(metaLine(t)) + '</div>' +
-        '<div class="match">' + ICON.match + '<span><b>' + esc(fitText) + '</b>' +
-          (p.also.length ? ' Bonus: it also stamps ' + esc(listText(p.also.map(name))) + '.' : '') + '</span></div>' +
-        (p.matched && p.matched.length ? '<div class="meta">Mood match: ' + esc(listText(p.matched.map(lc))) + '.</div>' : '') +
+        '<div class="match">' + ICON.match + '<span>' + esc(fitText) + '</span></div>' +
         '<p class="why">' + esc(t.why) + '</p>' +
         (t.flags && t.flags.length ? '<div class="heads-up">Heads up: ' + esc(listText(t.flags)) + '.</div>' : '') +
         linksHtml(t) +
@@ -753,7 +742,6 @@
           '<button type="button" class="qbtn" data-act="banother">Another one</button>' +
         '</div>' +
       '</div>' +
-      '<div class="stub" aria-hidden="true"><span>Stamps</span><b>' + n + '</b><span>' + (n === 1 ? 'square' : 'squares') + '</span></div>' +
     '</article>';
   }
 
@@ -761,14 +749,14 @@
     return LINES.filter(function (l) { return marked[l[0]] && marked[l[1]] && marked[l[2]]; });
   }
   function cardGrid(card, interactive) {
-    var wins = {}, pend = interactive ? pendingSquares(card) : {};
+    var wins = {};
     bingoLines(card.marked).forEach(function (l) { l.forEach(function (i) { wins[i] = true; }); });
     return '<div class="bingo" role="group" aria-label="Mood Bingo card">' + card.labels.map(function (lab, i) {
-      var st = card.marked[i], sel = interactive && has(ui.bsel, i), pd = !st && pend[i];
-      var cls = 'sq' + (st ? ' stamped' : '') + (pd ? ' pending' : '') + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
-      var state = st ? ', stamped' : (pd ? ', waiting in your queue' : '');
+      var st = card.marked[i], sel = interactive && has(ui.bsel, i);
+      var cls = 'sq' + (st ? ' stamped' : '') + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
+      var state = st ? ', stamped' : '';
       if (interactive) return '<button type="button" class="' + cls + '" data-act="sq" data-i="' + i + '"' +
-        (st ? ' aria-label="' + esc(lab) + state + '"' : ' aria-pressed="' + sel + '"' + (pd ? ' aria-label="' + esc(lab) + state + '"' : '')) + '>' + esc(lab) + '</button>';
+        (st ? ' aria-label="' + esc(lab) + state + '"' : ' aria-pressed="' + sel + '"') + '>' + esc(lab) + '</button>';
       return '<div class="' + cls + '" role="img" aria-label="' + esc(lab) + state + '">' + esc(lab) + '</div>';
     }).join('') + '</div>';
   }
@@ -784,12 +772,12 @@
         '<h2 class="h2">Mood Bingo</h2>' +
         '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
       '</div>' +
-      '<p class="sub" style="margin:0">Choose up to ' + PICK_MAX + ' squares and we\'ll find one film or series that fits as many as possible. Watch it, tap <b>Watched it</b> in your Queue, and every square it fits gets stamped.</p>' +
+      '<p class="sub" style="margin:0">Choose up to three squares and see your film or TV series recommendation. Watch it, tap <b>Watched it</b> in your Queue, and every square it fits gets stamped.</p>' +
       banner +
       cardGrid(c, true) +
-      '<p class="note">' + count + ' of 9 stamped · ' + (Object.keys(pendingSquares(c)).length ? 'outlined squares are waiting in your queue · ' : '') + 'fill a line for a bingo</p>' +
+      '<p class="note">' + count + ' of 9 stamped · fill a line for a bingo</p>' +
       '<button type="button" class="btn btn-yellow" data-act="bfind"' + (ui.bsel.length ? '' : ' disabled') + '>' +
-        (ui.bsel.length ? 'Find my film for ' + ui.bsel.length + (ui.bsel.length === 1 ? ' square' : ' squares') : 'Choose a square to start') + '</button>' +
+        'Find my film</button>' +
       ((S.now.length || S.want.length) ? '<p class="note">Your Tonight mood shapes the pick: ' + esc(lc(moodLine())) + '. <a href="#tonight">Change</a></p>'
         : '<p class="note">Tip: set your mood on <a href="#tonight">Tonight</a> and Bingo will use it too.</p>') +
       bingoPickHtml() +
@@ -1052,9 +1040,8 @@
         var bid = el.getAttribute('data-id'), was = inQueue(bid);
         queueToggle(bid, el.getAttribute('data-mood'), 'bingo');
         if (!was && ui.bpick) {
-          var k = ui.bpick.fits.length + ui.bpick.also.length;
           ui.bsel = [];
-          toast('Queued. Tap Watched it in your Queue afterwards to stamp ' + k + (k === 1 ? ' square' : ' squares'));
+          toast('Queued. Tap Watched it in your Queue once you\'ve watched it');
         }
         render(); break;
       }
