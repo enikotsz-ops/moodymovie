@@ -27,7 +27,9 @@
     'Watched a blind ticket', 'A 1990s classic', 'Animated', 'A true story', 'Directed by a woman', 'A musical',
     'Black and white', 'A pilot episode', 'Scared me', 'A documentary', 'Laughed out loud', 'A season finale',
     'A genre I avoid', 'Something subtitled', 'Made me cry', 'Comfort rewatch', 'A new country'];
-  var ATTENTION = ['Background', 'Some focus', 'Full focus'];
+  // My attention span: the same five levels as the original selector. 3 is the starting point.
+  var SPAN = ['', 'Background noise while I do other things', 'Half-watching, phone in hand', 'Normal, mostly paying attention', 'Phone away, fully in it', 'Total immersion, I want to think'];
+  var SPAN_SHORT = ['', 'Background', 'Half-watching', '', 'Fully in it', 'Total immersion'];
   var DECADES = [
     { l: 'Before 1980', a: 0, b: 1979 }, { l: '80s', a: 1980, b: 1989 }, { l: '90s', a: 1990, b: 1999 },
     { l: '2000s', a: 2000, b: 2009 }, { l: '2010s', a: 2010, b: 2019 }, { l: '2020s', a: 2020, b: 2999 }
@@ -61,7 +63,7 @@
   function defaults() {
     return {
       mode: 'Both', now: [], want: [], len: 'Any length',
-      attention: null, decades: [], avoid: [],   // fine-tune options
+      span: 3, decades: [], avoid: [],   // fine-tune options
       loved: [], disliked: [], lbSeen: [], lbImport: null,      // taste, kept between nights
       ticketNote: '',
       tickets: [], seen: [],
@@ -84,6 +86,7 @@
       if (raw) {
         var d = JSON.parse(raw), base = defaults();
         for (var k in base) if (!(k in d)) d[k] = base[k];
+        if (d.attention) { d.span = { 'Background': 1, 'Some focus': 3, 'Full focus': 5 }[d.attention] || 3; delete d.attention; }
         return d;
       }
     } catch (e) { /* storage may be unavailable, run in memory */ }
@@ -306,11 +309,10 @@
     if (S.len === 'Up to 2h') return t.runtime <= 120;
     return true;
   }
+  // Low spans rule out demanding titles; 4 and 5 rule nothing out.
   function fitsAttention(t) {
     var a = t.attention || 3;
-    if (S.attention === 'Background') return a <= 2;
-    if (S.attention === 'Some focus') return a <= 3;
-    return true;
+    return S.span >= 4 || a <= S.span + 1;
   }
   function fitsDecade(t) {
     if (!S.decades.length || !t.year) return true;
@@ -349,14 +351,16 @@
     if (has(S.loved, t.id) || has(S.lbSeen, t.id)) sc -= 5; // you've seen it
     return sc;
   }
+  // Titles closest to your attention span rank higher.
   function focusScore(t) {
-    return S.attention === 'Full focus' && (t.attention || 3) >= 4 ? 2 : 0;
+    var a = t.attention || 3;
+    return S.span === 3 ? 0 : 1.5 - Math.abs(a - S.span) * 0.6;
   }
   // Soft filters are dropped one at a time (last first) when they leave nothing to pick.
   function candidates(kind, need, relaxed) {
     var soft = [
       { name: 'length', on: kind === 'film' && S.len !== 'Any length', fn: fitsLength },
-      { name: 'attention', on: S.attention === 'Background' || S.attention === 'Some focus', fn: fitsAttention },
+      { name: 'attention span', on: S.span <= 3, fn: fitsAttention },
       { name: 'decade', on: S.decades.length > 0, fn: fitsDecade }
     ].filter(function (f) { return f.on; });
     var base = catalogue.filter(function (t) { return t.kind === kind && allowed(t); });
@@ -394,11 +398,11 @@
     save();
   }
   function optionsCount() {
-    return (S.attention ? 1 : 0) + S.decades.length + S.avoid.length;
+    return (S.span !== 3 ? 1 : 0) + S.decades.length + S.avoid.length;
   }
   function optionsLine() {
     var bits = [];
-    if (S.attention) bits.push(S.attention);
+    if (SPAN_SHORT[S.span]) bits.push(SPAN_SHORT[S.span]);
     if (S.decades.length) bits.push(S.decades.join(', '));
     if (S.avoid.length) bits.push('No ' + listText(S.avoid.map(lc)));
     return bits.join(' · ');
@@ -462,22 +466,17 @@
   }
   // Optional fine-tuning, always visible: the Tonight screen scrolls and the buttons stay pinned.
   function moreOptions() {
-    var lb = S.lbImport;
+    var tasteSet = S.loved.length + S.disliked.length;
     return '<div class="more"><div class="more-head"><p class="h2" style="font-size:19px">Fine-tune <span class="sub">(optional)</span></p>' +
         (optionsCount() ? '<button type="button" class="linkbtn" data-act="clearopts">Clear</button>' : '') + '</div>' +
       '<div class="more-body">' +
-      '<div class="group" role="group" aria-labelledby="l-at"><p class="label" id="l-at">How much attention can I give?</p><div class="chips grid3">' + single(ATTENTION, 'attention') + '</div></div>' +
+      '<div class="group"><label class="label" for="span">My attention span</label>' +
+        '<input type="range" id="span" class="slider" min="1" max="5" step="1" value="' + S.span + '" aria-describedby="span-out" aria-valuetext="' + esc(SPAN[S.span]) + '">' +
+        '<div class="slider-ends" aria-hidden="true"><span>Background</span><span>Total immersion</span></div>' +
+        '<output id="span-out" for="span" class="span-out">' + esc(SPAN[S.span]) + '</output></div>' +
       '<div class="group" role="group" aria-labelledby="l-de"><p class="label" id="l-de">Which decade?</p><div class="chips">' + multi(DECADES.map(function (d) { return d.l; }), 'decades') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-av"><p class="label" id="l-av">Please avoid</p><div class="chips">' + multi(AVOID.map(function (a) { return a.l; }), 'avoid') + '</div></div>' +
-      '<p class="note" style="margin-top:-4px">Totally optional and remembered on this device, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
-      tasteBox('loved', 'Films and series I loved') +
-      tasteBox('disliked', 'Films and series I couldn\'t stand') +
-      '<div class="group"><p class="label">Import from Letterboxd</p>' +
-        '<p class="note">Already rate films on Letterboxd? Export your data from your Letterboxd account settings, then choose the ZIP file here (or the ratings.csv inside it) to fill in the two lists above in one go. It is read on this device only and never uploaded.</p>' +
-        '<label class="btn" for="lb-file" style="align-self:flex-start">Choose Letterboxd export</label>' +
-        '<input id="lb-file" class="sr-only" type="file" accept=".zip,.csv,text/csv,application/zip">' +
-        (lb ? '<p class="note" style="color:#dfe5ff">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
-      '</div>' +
+      '<a class="linkbtn" style="align-self:flex-start" href="#you">' + (tasteSet ? 'Your taste: ' + S.loved.length + ' loved, ' + S.disliked.length + ' not for you · Edit in You' : 'Tell us films you love in You (optional)') + '</a>' +
     '</div></div>';
   }
 
@@ -686,12 +685,25 @@
     '</section>';
   }
 
-  function viewPlus() {
+  function viewYou() {
+    var lb = S.lbImport;
     return '<section class="screen">' +
-      '<h1 class="h1">Bring a +1</h1>' +
+      '<h1 class="h1">You</h1>' +
+      '<div class="card">' +
+        '<h2 class="h2">Your taste</h2>' +
+        '<p class="sub" style="margin:0">Optional, and remembered on this device, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
+        tasteBox('loved', 'Films and series I loved') +
+        tasteBox('disliked', 'Films and series I couldn\'t stand') +
+        '<div class="group"><p class="label">Import from Letterboxd</p>' +
+          '<p class="note">Already rate films on Letterboxd? Export your data from your Letterboxd account settings, then choose the ZIP file here (or the ratings.csv inside it) to fill in both lists in one go. It is read on this device only and never uploaded.</p>' +
+          '<label class="btn" for="lb-file" style="align-self:flex-start">Choose Letterboxd export</label>' +
+          '<input id="lb-file" class="sr-only" type="file" accept=".zip,.csv,text/csv,application/zip">' +
+          (lb ? '<p class="note" style="color:#dfe5ff">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
+        '</div>' +
+      '</div>' +
       '<div class="card invite">' +
-        '<h2 class="h2">Invite another moody movie buff</h2>' +
-        '<p class="sub" style="margin:0">Movie nights are better with someone who gets your mood. Send them the link.</p>' +
+        '<h2 class="h2">Bring a +1</h2>' +
+        '<p class="sub" style="margin:0">Invite another moody movie buff. Movie nights are better with someone who gets your mood.</p>' +
         '<label class="sr-only" for="invite">Your invite link</label>' +
         '<input id="invite" type="text" readonly value="' + esc(inviteUrl()) + '">' +
         '<div class="two">' +
@@ -701,7 +713,7 @@
       '</div>' +
       '<div class="card">' +
         '<h2 class="h2" style="font-size:18px">About this beta</h2>' +
-        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue and bingo card stay in this browser only. There are no accounts yet.</p>' +
+        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue, taste and bingo card stay in this browser only. There are no accounts yet.</p>' +
         '<p class="foot">Film and series facts from <a href="https://www.wikidata.org" rel="noopener">Wikidata</a> (CC0). Synopses from <a href="https://en.wikipedia.org" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), linked per title. Mood tags and notes by Moody Movie. Rotten Tomatoes and other sites are linked for reference only and are not affiliated.</p>' +
         '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="reset">Clear my data on this device</button>' +
       '</div>' +
@@ -717,9 +729,10 @@
     quests: { tab: 'quests', view: viewQuests },
     bingo: { tab: 'quests', view: function () { return viewBingo(false); } },
     'bingo-last': { tab: 'quests', view: function () { return viewBingo(true); } },
-    plus: { tab: 'plus', view: viewPlus }
+    you: { tab: 'you', view: viewYou },
+    plus: { tab: 'you', view: viewYou }   // old links to the +1 tab still work
   };
-  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', plus: 'Bring a +1' };
+  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', you: 'You', plus: 'You' };
   var current = null;
 
   function route() {
@@ -798,7 +811,7 @@
       case 'chip': toggleIn(S[el.getAttribute('data-key')], v); save(); render(); break;
       case 'len': S.len = v; save(); render(); break;
       case 'opt1': { var k1 = el.getAttribute('data-key'); S[k1] = S[k1] === v ? null : v; save(); render(); break; }
-      case 'clearopts': S.attention = null; S.decades = []; S.avoid = []; save(); render(); break;
+      case 'clearopts': S.span = 3; S.decades = []; S.avoid = []; save(); render(); break;
       case 'taste': {
         var lst = el.getAttribute('data-list'), other = lst === 'loved' ? 'disliked' : 'loved', tid = el.getAttribute('data-id');
         S[other] = S[other].filter(function (x) { return x !== tid; });
@@ -875,6 +888,13 @@
     return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
   }
   document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'span') {
+      S.span = +e.target.value; save();
+      var out = document.getElementById('span-out');
+      if (out) out.textContent = SPAN[S.span];
+      e.target.setAttribute('aria-valuetext', SPAN[S.span]);
+      return;
+    }
     var inp = e.target.closest && e.target.closest('[data-taste]');
     if (!inp) return;
     var key = inp.getAttribute('data-taste'), q = norm(inp.value), box = document.getElementById('s-' + key);

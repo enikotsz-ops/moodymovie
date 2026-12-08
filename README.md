@@ -9,7 +9,7 @@ Everything a viewer does (queue, picks, bingo card) is saved in their own browse
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js` | The app: Tonight (with More options: who's watching, attention, decade, things to avoid, titles you loved or couldn't stand, Letterboxd import), Tickets, Wildcard roulette, Queue with Watched it, Quests (Mood Bingo), +1 invite |
+| `index.html`, `styles.css`, `app.js` | The app: Tonight (mood, time, and optional fine-tune: attention span slider, decade, things to avoid), Tickets, Wildcard roulette, Queue with Watched it, Quests (Mood Bingo), You (your taste, Letterboxd import, +1 invite) |
 | `data/catalogue.json` | 197 films and series, one per line |
 | `data/sources.json` | Build date and data licences |
 | `tools/seeds.py` | The hand-written list: title, mood tags, roulette vibes, attention level, content flags, "why" line |
