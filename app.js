@@ -31,7 +31,7 @@
     'Inspired': "Why it's inspiring", 'Mind-blown': "Why it'll blow your mind", 'Romantic': "Why it's romantic",
     'Uplifted': "Why it's uplifting"
   };
-  // Mood Bingo squares. Each one can be matched from the catalogue, so choosing it can always find a title.
+  // Pick 'n' Mix squares (stored as S.bingo for older saves). Each one can be matched from the catalogue, so choosing it can always find a title.
   function gHas(t, re) { return re.test((t.genres || []).join(' ').toLowerCase()); }
   var SQUARES = [
     { l: 'A film from the 1980s', fn: function (t) { return t.kind === 'film' && t.year >= 1980 && t.year <= 1989; } },
@@ -670,7 +670,7 @@
     '</section>';
   }
 
-  // Mood Bingo: the title that fits the most chosen squares, then your Tonight mood and taste.
+  // Pick 'n' Mix: the title that fits the most chosen squares, then your Tonight mood and taste.
   function findBingoPick() {
     var card = S.bingo, sel = ui.bsel.slice();
     var seen = S.watched.map(function (w) { return w.id; });
@@ -720,7 +720,7 @@
   }
 
   function cardGrid(card) {
-    return '<div class="bingo" role="group" aria-label="Mood Bingo squares">' + card.labels.map(function (lab, i) {
+    return '<div class="bingo" role="group" aria-label="Pick \'n\' Mix squares">' + card.labels.map(function (lab, i) {
       return '<button type="button" class="sq" data-act="sq" data-i="' + i + '" aria-pressed="' + has(ui.bsel, i) + '">' + esc(lab) + '</button>';
     }).join('') + '</div>';
   }
@@ -731,22 +731,22 @@
     return '<section class="screen">' +
       '<h1 class="h1">Quests</h1>' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
-        '<h2 class="h2">Mood Bingo</h2>' +
+        '<h2 class="h2">Pick \'n\' Mix</h2>' +
         '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
       '</div>' +
-      '<p class="sub" style="margin:0">Choose up to three squares and see your film or TV series recommendation.</p>' +
+      '<p class="sub" style="margin:0">Pick up to three and see your film or TV series recommendation.</p>' +
       cardGrid(c) +
       '<button type="button" class="btn btn-yellow" data-act="bfind"' + (ui.bsel.length ? '' : ' disabled') + '>' +
-        'Find my film</button>' +
+        'Pick my film</button>' +
       ((S.now.length || S.want.length) ? '<p class="note">Your Tonight mood shapes the pick: ' + esc(lc(moodLine())) + '. <a href="#tonight">Change</a></p>'
-        : '<p class="note">Tip: set your mood on <a href="#tonight">Tonight</a> and Bingo will use it too.</p>') +
+        : '<p class="note">Tip: set your mood on <a href="#tonight">Tonight</a> and Pick \'n\' Mix will use it too.</p>') +
       bingoPickHtml() +
       '<h2 class="h2" style="margin-top:6px">Your past picks</h2>' +
       (picks.length ? picks.map(function (p) {
         var t = byId[p.id];
         var how = (p.now && p.now.length ? p.now[0] : '') + (p.want && p.want.length ? (p.now && p.now.length ? ' to ' : 'For ') + lc(p.want[0]) : '');
         var w = S.watched.filter(function (x) { return x.id === p.id; })[0];
-        var pill = w ? (w.result === 'no' ? 'Watched' : 'Mood lifted') : (inQueue(p.id) ? 'Queued' : (p.source === 'roulette' ? 'Wildcard' : (p.source === 'bingo' ? 'Bingo' : 'Ticket')));
+        var pill = w ? (w.result === 'no' ? 'Watched' : 'Mood lifted') : (inQueue(p.id) ? 'Queued' : (p.source === 'roulette' ? 'Wildcard' : (p.source === 'bingo' ? 'Pick \'n\' Mix' : 'Ticket')));
         return '<div class="pick"><div style="min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' +
           esc((t.kind === 'series' ? 'Series' : 'Film') + ' · ' + ago(p.at) + (how ? ' · ' + how : '')) + '</div></div><span class="pill">' + pill + '</span></div>';
       }).join('') : '<div class="empty">Your tickets and wildcards will show up here.</div>') +
