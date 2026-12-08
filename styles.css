@@ -159,17 +159,9 @@ main {
 .bingo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .sq { aspect-ratio: 1 / 1; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--raised); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.2; padding: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; text-align: center; position: relative; }
 .sq[aria-pressed="true"] { background: rgba(250, 238, 84, .14); border: 2px dashed var(--yellow); color: #fff; }
-.sq.stamped { background: #4b3a9a; border-color: #7f6be0; cursor: default; }
-.sq.stamped::after { content: ''; position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 3px rgba(250, 238, 84, .25); }
 .bpick { scroll-margin: 16px; }
 .ticket.bpick { grid-template-columns: minmax(0, 1fr); }
-.sq.win { border-color: var(--yellow); border-width: 2px; }
-.sq.static { cursor: default; }
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(250, 238, 84, .12); border: 1px solid rgba(250, 238, 84, .45); font-size: 14px; }
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tile { background: var(--card); border-radius: 12px; padding: 12px; }
-.tile b { font-family: var(--serif); font-size: 28px; color: var(--yellow); display: block; line-height: 1.05; }
-.tile span { font-size: 13px; color: var(--soft); }
 .big { font-family: var(--serif); font-size: 40px; font-weight: 700; color: var(--yellow); margin: 0; line-height: 1; }
 .pick { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border-radius: 12px; }
 .pick .t { font-weight: 700; font-size: 14px; }

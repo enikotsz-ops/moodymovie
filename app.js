@@ -31,8 +31,7 @@
     'Inspired': "Why it's inspiring", 'Mind-blown': "Why it'll blow your mind", 'Romantic': "Why it's romantic",
     'Uplifted': "Why it's uplifting"
   };
-  // Mood Bingo squares. Each one can be matched from the catalogue, so tapping it can always find a title.
-  // feel: the square is about how it felt, so it only stamps if you didn't answer "Not really".
+  // Mood Bingo squares. Each one can be matched from the catalogue, so choosing it can always find a title.
   function gHas(t, re) { return re.test((t.genres || []).join(' ').toLowerCase()); }
   var SQUARES = [
     { l: 'A film from the 1980s', fn: function (t) { return t.kind === 'film' && t.year >= 1980 && t.year <= 1989; } },
@@ -53,11 +52,11 @@
     { l: 'Something weird', fn: function (t) { return has(t.vibes, 'Weird'); } },
     { l: 'Date night', fn: function (t) { return has(t.vibes, 'Date night') || has(t.wants, 'Romantic'); } },
     { l: 'Learn something', fn: function (t) { return has(t.wants, 'Smarter'); } },
-    { l: 'Laugh out loud', feel: true, fn: function (t) { return has(t.wants, 'Laughing'); } },
-    { l: 'Bring tissues', feel: true, fn: function (t) { return has(t.wants, 'Moved to tears'); } },
-    { l: 'Sleep with the lights on', feel: true, fn: function (t) { return has(t.wants, 'Sleep with the lights on') || gHas(t, /horror/); } },
-    { l: 'Believe in magic', feel: true, fn: function (t) { return has(t.wants, 'Believe in magic'); } },
-    { l: 'Get your mind blown', feel: true, fn: function (t) { return has(t.wants, 'Mind-blown'); } }
+    { l: 'Laugh out loud', fn: function (t) { return has(t.wants, 'Laughing'); } },
+    { l: 'Bring tissues', fn: function (t) { return has(t.wants, 'Moved to tears'); } },
+    { l: 'Sleep with the lights on', fn: function (t) { return has(t.wants, 'Sleep with the lights on') || gHas(t, /horror/); } },
+    { l: 'Believe in magic', fn: function (t) { return has(t.wants, 'Believe in magic'); } },
+    { l: 'Get your mind blown', fn: function (t) { return has(t.wants, 'Mind-blown'); } }
   ];
   var SQ = {};
   SQUARES.forEach(function (q) { SQ[q.l] = q; });
@@ -75,7 +74,6 @@
     { l: 'Sad endings', f: 'sad ending' }, { l: 'Animal harm', f: 'animal harm' }, { l: 'Subtitles', sub: true }
   ];
   var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
-  var LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
   var ICON = {
     moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#faee54" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
@@ -106,14 +104,13 @@
       tickets: [], seen: [],
       queue: [],          // {id, mood, at}
       picks: [],          // {id, at, now, want, source}
-      bingo: newCard(),
-      bingoHistory: [],   // {labels, marked, by, at, end}
+      bingo: newCard(),   // {labels, at}
       watched: []         // {id, at, mood, result: 'yes'|'bit'|'no', now, source}
     };
   }
   function newCard() {
     var labels = shuffle(BINGO_POOL.slice()).slice(0, 9);
-    return { labels: labels, marked: [false, false, false, false, false, false, false, false, false], by: [null, null, null, null, null, null, null, null, null], at: Date.now() };
+    return { labels: labels, at: Date.now() };
   }
   var S = load();
 
@@ -129,12 +126,9 @@
         (d.queue || []).forEach(function (q) { q.mood = ren(q.mood); });
         (d.watched || []).forEach(function (w) { w.mood = ren(w.mood); });
         (d.picks || []).forEach(function (p) { if (p.want) p.want = p.want.map(ren); });
-        if (d.bingo && d.bingo.labels.some(function (l) { return !SQ[l]; })) {
-          // Squares changed to ones that can find a title. Keep the old card in history if it had marks.
-          if (d.bingo.marked.some(Boolean)) { d.bingo.end = Date.now(); (d.bingoHistory = d.bingoHistory || []).unshift(d.bingo); }
-          d.bingo = newCard();
-        }
-        if (d.bingo && !d.bingo.by) d.bingo.by = d.bingo.marked.map(function () { return null; });
+        // Older versions stamped squares and kept past cards. Now a card is just squares to choose from.
+        if (!d.bingo || !d.bingo.labels || d.bingo.labels.some(function (l) { return !SQ[l]; })) d.bingo = newCard();
+        delete d.bingo.marked; delete d.bingo.by; delete d.bingo.end; delete d.bingoHistory;
         if (d.attention) { d.span = { 'Background': 1, 'Some focus': 3, 'Full focus': 5 }[d.attention] || 3; delete d.attention; }
         return d;
       }
@@ -257,16 +251,6 @@
     'Moved to tears': 'Did it move you?', 'Inspired': 'Did it leave you feeling inspired?', 'Mind-blown': 'Did it blow your mind?',
     'Romantic': 'Did it leave you feeling romantic?', 'Uplifted': 'Did it leave you feeling uplifted?'
   };
-  // Bingo squares that can be ticked from the title's facts or the answer. The rest stay manual.
-  // Indices of unstamped squares on the current card that this title fits.
-  function fitsOnCard(t, card, result) {
-    var out = [];
-    card.labels.forEach(function (l, i) {
-      var q = SQ[l];
-      if (!card.marked[i] && q && q.fn(t) && !(q.feel && result === 'no')) out.push(i);
-    });
-    return out;
-  }
   function markWatched(id, result) {
     var q = S.queue.filter(function (x) { return x.id === id; })[0], t = byId[id];
     if (!q || !t) return;
@@ -274,21 +258,11 @@
     S.watched.unshift(w);
     S.watched = S.watched.slice(0, 200);
     S.queue = S.queue.filter(function (x) { return x.id !== id; });
-    var ticked = [];
-    if (!S.bingo.by) S.bingo.by = S.bingo.marked.map(function () { return null; });
-    fitsOnCard(t, S.bingo, result).forEach(function (i) {
-      S.bingo.marked[i] = true; S.bingo.by[i] = id; ticked.push(S.bingo.labels[i]);
-    });
-    if (ticked.length) { ui.bsel = ui.bsel.filter(function (i) { return !S.bingo.marked[i]; }); }
     if (ui.bpick && ui.bpick.id === id) { ui.bpick = null; ui.bshown = []; }
     ui.rate = null; ui.open = null;
     save(); render();
-    toast(ticked.length ? 'Bingo: stamped ' + listText(ticked.map(lc)) : (result === 'no' ? 'Noted. We won\'t suggest it again' : 'Glad it helped. Saved to your picks'));
+    toast(result === 'no' ? 'Noted. We won\'t suggest it again' : 'Glad it helped. Saved to your picks');
   }
-  function watchedDuring(card) {
-    return S.watched.filter(function (w) { return w.at >= card.at && (!card.end || w.at <= card.end); });
-  }
-
   // ---------- matching ----------
   function score(t, ctx) {
     var sc = 0, wants = ctx.want, now = ctx.now, f = t.flags || [], att = t.attention || 3;
@@ -595,7 +569,7 @@
       (!S.joined && !S.joinNudgeHidden ? '<div class="banner"><span>Enjoying Moody Movie? <b>Join the beta list</b> for new features first.</span>' +
         '<span style="display:flex;gap:6px;align-items:center"><a class="btn btn-yellow" style="min-height:40px" href="#join">Join</a>' +
         '<button type="button" class="linkbtn" data-act="hidenudge" aria-label="Hide this message">Not now</button></span></div>' : '') +
-      '<p class="note">Queue it, then tap Watched it in your Queue afterwards. We stop suggesting what you have seen, and your bingo squares tick themselves.</p>' +
+      '<p class="note">Queue it, then tap Watched it in your Queue afterwards. We stop suggesting what you have seen.</p>' +
     '</section>';
   }
 
@@ -745,43 +719,28 @@
     '</article>';
   }
 
-  function bingoLines(marked) {
-    return LINES.filter(function (l) { return marked[l[0]] && marked[l[1]] && marked[l[2]]; });
-  }
-  function cardGrid(card, interactive) {
-    var wins = {};
-    bingoLines(card.marked).forEach(function (l) { l.forEach(function (i) { wins[i] = true; }); });
-    return '<div class="bingo" role="group" aria-label="Mood Bingo card">' + card.labels.map(function (lab, i) {
-      var st = card.marked[i], sel = interactive && has(ui.bsel, i);
-      var cls = 'sq' + (st ? ' stamped' : '') + (wins[i] ? ' win' : '') + (interactive ? '' : ' static');
-      var state = st ? ', stamped' : '';
-      if (interactive) return '<button type="button" class="' + cls + '" data-act="sq" data-i="' + i + '"' +
-        (st ? ' aria-label="' + esc(lab) + state + '"' : ' aria-pressed="' + sel + '"') + '>' + esc(lab) + '</button>';
-      return '<div class="' + cls + '" role="img" aria-label="' + esc(lab) + state + '">' + esc(lab) + '</div>';
+  function cardGrid(card) {
+    return '<div class="bingo" role="group" aria-label="Mood Bingo squares">' + card.labels.map(function (lab, i) {
+      return '<button type="button" class="sq" data-act="sq" data-i="' + i + '" aria-pressed="' + has(ui.bsel, i) + '">' + esc(lab) + '</button>';
     }).join('') + '</div>';
   }
 
   function viewQuests() {
-    var c = S.bingo, count = c.marked.filter(Boolean).length, lines = bingoLines(c.marked).length;
-    var last = S.bingoHistory[0];
+    var c = S.bingo;
     var picks = S.picks.filter(function (p) { return byId[p.id]; }).slice(0, 6);
-    var banner = lines ? '<div class="banner"><span><b>Bingo' + (lines > 1 ? ' x' + lines : '') + '!</b> You filled a line.</span><a class="btn btn-yellow" style="min-height:40px" href="#bingo">See the card</a></div>' : '';
     return '<section class="screen">' +
       '<h1 class="h1">Quests</h1>' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
         '<h2 class="h2">Mood Bingo</h2>' +
         '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
       '</div>' +
-      '<p class="sub" style="margin:0">Choose up to three squares and see your film or TV series recommendation. Watch it, tap <b>Watched it</b> in your Queue, and every square it fits gets stamped.</p>' +
-      banner +
-      cardGrid(c, true) +
-      '<p class="note">' + count + ' of 9 stamped · fill a line for a bingo</p>' +
+      '<p class="sub" style="margin:0">Choose up to three squares and see your film or TV series recommendation.</p>' +
+      cardGrid(c) +
       '<button type="button" class="btn btn-yellow" data-act="bfind"' + (ui.bsel.length ? '' : ' disabled') + '>' +
         'Find my film</button>' +
       ((S.now.length || S.want.length) ? '<p class="note">Your Tonight mood shapes the pick: ' + esc(lc(moodLine())) + '. <a href="#tonight">Change</a></p>'
         : '<p class="note">Tip: set your mood on <a href="#tonight">Tonight</a> and Bingo will use it too.</p>') +
       bingoPickHtml() +
-      (last ? '<a class="linkbtn" style="align-self:flex-start" href="#bingo-last">Last card: ' + (bingoLines(last.marked).length ? 'Bingo x' + bingoLines(last.marked).length : last.marked.filter(Boolean).length + ' of 9') + ' · See the card</a>' : '') +
       '<h2 class="h2" style="margin-top:6px">Your past picks</h2>' +
       (picks.length ? picks.map(function (p) {
         var t = byId[p.id];
@@ -791,31 +750,6 @@
         return '<div class="pick"><div style="min-width:0"><div class="t">' + esc(t.title) + '</div><div class="m">' +
           esc((t.kind === 'series' ? 'Series' : 'Film') + ' · ' + ago(p.at) + (how ? ' · ' + how : '')) + '</div></div><span class="pill">' + pill + '</span></div>';
       }).join('') : '<div class="empty">Your tickets and wildcards will show up here.</div>') +
-    '</section>';
-  }
-
-  function viewBingo(useLast) {
-    var card = useLast ? S.bingoHistory[0] : S.bingo;
-    if (!card) { location.hash = '#quests'; return ''; }
-    var lines = bingoLines(card.marked).length, filled = card.marked.filter(Boolean).length;
-    var nights = watchedDuring(card), lifted = nights.filter(function (w) { return w.result !== 'no'; });
-    var best = nights.filter(function (w) { return w.result === 'yes'; })[0];
-    var extra = nights.length
-      ? '<div class="tiles"><div class="tile"><b>' + lifted.length + '/' + nights.length + '</b><span>' + (nights.length === 1 ? 'night' : 'nights') + ' mood lifted</span></div>' +
-          '<div class="tile"><span>Best mood lift</span><b style="font-size:18px;margin-top:4px">' + esc(best && byId[best.id] ? byId[best.id].title : 'Not yet') + '</b></div></div>'
-      : '<p class="note">Tap Watched it in your Queue after a film or episode, and this card will show how many nights lifted your mood.</p>';
-    return '<section class="screen">' +
-      '<div class="head"><a class="back" href="#quests" aria-label="Back to Quests">' + ICON.back + '</a>' +
-        '<div style="flex:1"><h1 class="h1">' + (useLast ? 'Last card' : 'Your card') + '</h1><div class="sub">Started ' + esc(ago(card.at)) + '</div></div></div>' +
-      '<p class="big">' + (lines ? 'BINGO' + (lines > 1 ? ' x' + lines : '') : 'No bingo yet') + '</p>' +
-      cardGrid(card, false) +
-      '<div class="tiles"><div class="tile"><b>' + filled + '/9</b><span>squares filled</span></div>' +
-        '<div class="tile"><b>' + lines + '</b><span>' + (lines === 1 ? 'line' : 'lines') + ' completed</span></div></div>' +
-      extra +
-      '<div class="two">' +
-        '<button type="button" class="btn" data-act="sharecard" data-last="' + (useLast ? 1 : 0) + '">Share card</button>' +
-        (useLast ? '<a class="btn" href="#quests">Back</a>' : '<button type="button" class="btn btn-yellow" data-act="newcard">Start new card</button>') +
-      '</div>' +
     '</section>';
   }
 
@@ -846,7 +780,7 @@
     return '<section class="screen">' +
       '<div class="head"><a class="back" href="#join" aria-label="Back">' + ICON.back + '</a><h1 class="h1" style="flex:1">Privacy</h1></div>' +
       '<div class="card">' +
-        '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue, taste and bingo card are saved in this browser only. We never see them.</p>' +
+        '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue and taste are saved in this browser only. We never see them.</p>' +
         '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We keep it in a private Google Sheet (Google stores it for us) and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
         '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time by writing to <a href="mailto:hello@enikotarkany.com">hello@enikotarkany.com</a>.</p>' +
         '<p class="sub" style="margin:0"><b>Who runs this.</b> Moody Movie is made by Eniko. Questions about your data go to the same address.</p>' +
@@ -886,7 +820,7 @@
       '</div>' +
       '<div class="card">' +
         '<h2 class="h2" style="font-size:18px">About this beta</h2>' +
-        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue, taste and bingo card stay in this browser only. There are no accounts yet.</p>' +
+        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue and taste stay in this browser only. There are no accounts yet.</p>' +
         '<p class="foot">Film and series facts from <a href="https://www.wikidata.org" rel="noopener">Wikidata</a> (CC0). Synopses from <a href="https://en.wikipedia.org" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), linked per title. Mood tags and notes by Moody Movie. Rotten Tomatoes and other sites are linked for reference only and are not affiliated.</p>' +
         '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="reset">Clear my data on this device</button>' +
       '</div>' +
@@ -900,14 +834,14 @@
     roulette: { tab: 'tonight', view: viewRoulette },
     queue: { tab: 'queue', view: viewQueue },
     quests: { tab: 'quests', view: viewQuests },
-    bingo: { tab: 'quests', view: function () { return viewBingo(false); } },
-    'bingo-last': { tab: 'quests', view: function () { return viewBingo(true); } },
+    bingo: { tab: 'quests', view: function () { return viewQuests(); } },
+    'bingo-last': { tab: 'quests', view: function () { return viewQuests(); } },
     you: { tab: 'you', view: viewYou },
     join: { tab: 'you', view: viewJoin },
     privacy: { tab: 'you', view: viewPrivacy },
     plus: { tab: 'you', view: viewYou }   // old links to the +1 tab still work
   };
-  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', you: 'You', plus: 'You', join: 'Join the beta list', privacy: 'Privacy' };
+  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Quests', 'bingo-last': 'Quests', you: 'You', plus: 'You', join: 'Join the beta list', privacy: 'Privacy' };
   var current = null;
 
   function route() {
@@ -1019,11 +953,6 @@
       case 'qopen': { var id = el.getAttribute('data-id'); ui.open = ui.open === id ? null : id; render(); break; }
       case 'sq': {
         var i = +el.getAttribute('data-i');
-        if (S.bingo.marked[i]) {
-          var by = S.bingo.by && byId[S.bingo.by[i]];
-          toast(by ? 'Stamped by ' + by.title : 'Already stamped');
-          break;
-        }
         if (has(ui.bsel, i)) ui.bsel = ui.bsel.filter(function (x) { return x !== i; });
         else if (ui.bsel.length >= PICK_MAX) { toast('Up to ' + PICK_MAX + ' squares at a time'); break; }
         else ui.bsel.push(i);
@@ -1037,34 +966,12 @@
         if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         break;
       case 'bqueue': {
-        var bid = el.getAttribute('data-id'), was = inQueue(bid);
-        queueToggle(bid, el.getAttribute('data-mood'), 'bingo');
-        if (!was && ui.bpick) {
-          ui.bsel = [];
-          toast('Queued. Tap Watched it in your Queue once you\'ve watched it');
-        }
+        queueToggle(el.getAttribute('data-id'), el.getAttribute('data-mood'), 'bingo');
         render(); break;
       }
-      case 'reshuffle': {
-        var keep = S.bingo.labels.filter(function (l, i) { return S.bingo.marked[i]; });
-        var fresh = shuffle(BINGO_POOL.filter(function (l) { return !has(S.bingo.labels, l); }));
-        if (fresh.length < 9 - keep.length) fresh = fresh.concat(shuffle(BINGO_POOL.filter(function (l) { return !has(keep, l) && !has(fresh, l); })));
-        S.bingo.labels = S.bingo.labels.map(function (l, i) { return S.bingo.marked[i] ? l : fresh.shift(); });
-        ui.bsel = []; ui.bpick = null; ui.bshown = [];
+      case 'reshuffle':
+        S.bingo = newCard(); ui.bsel = []; ui.bpick = null; ui.bshown = [];
         save(); render(); break;
-      }
-      case 'newcard':
-        S.bingo.end = Date.now();
-        S.bingoHistory.unshift(S.bingo); S.bingoHistory = S.bingoHistory.slice(0, 12);
-        S.bingo = newCard(); ui.bsel = []; ui.bpick = null; ui.bshown = []; save(); go('quests'); toast('New card, good luck'); break;
-      case 'sharecard': {
-        var card = el.getAttribute('data-last') === '1' ? S.bingoHistory[0] : S.bingo;
-        var n = bingoLines(card.marked).length, rows = [0, 3, 6].map(function (r) {
-          return [0, 1, 2].map(function (c) { return card.marked[r + c] ? '🟨' : '⬛'; }).join('');
-        }).join('\n');
-        shareOrCopy('Mood Bingo', 'My Moody Movie bingo card' + (n ? ': BINGO' + (n > 1 ? ' x' + n : '') : '') + '\n' + rows + '\n', inviteUrl(), 'Card copied');
-        break;
-      }
       case 'copyinvite': {
         var input = document.getElementById('invite');
         copyText(inviteUrl(), function (ok) {
@@ -1081,7 +988,7 @@
         // two taps instead of a confirm() dialog, which some embedded browsers block
         if (el.getAttribute('data-armed') !== '1') {
           el.setAttribute('data-armed', '1');
-          el.textContent = 'Tap again to clear your queue, picks and bingo cards';
+          el.textContent = 'Tap again to clear your queue and picks';
           break;
         }
         S = defaults(); save(); render(); toast('Cleared');

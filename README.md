@@ -3,13 +3,13 @@
 Pick a film or series by how you feel now and how you want to feel afterwards.
 
 A static web app: plain HTML, CSS and JavaScript, no build step, no server, no running costs.
-Everything a viewer does (queue, picks, bingo card) is saved in their own browser.
+Everything a viewer does (queue, picks, taste) is saved in their own browser.
 
 ## Files
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js` | The app: Tonight (mood, time, and optional fine-tune: attention span slider, decade, things to avoid), Tickets, Wildcard roulette, Queue with Watched it, Quests (Mood Bingo), You (your taste, Letterboxd import, +1 invite) |
+| `index.html`, `styles.css`, `app.js` | The app: Tonight (mood, time, and optional fine-tune: attention span slider, decade, things to avoid), Tickets, Wildcard roulette, Queue with Watched it, Quests (Mood Bingo: choose squares, get a recommendation), You (your taste, Letterboxd import, +1 invite) |
 | `data/catalogue.json` | 197 films and series, one per line |
 | `data/sources.json` | Build date and data licences |
 | `tools/seeds.py` | The hand-written list: title, mood tags, roulette vibes, attention level, content flags, "why" line |
