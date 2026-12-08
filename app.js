@@ -27,7 +27,6 @@
     'Watched a blind ticket', 'A 1990s classic', 'Animated', 'A true story', 'Directed by a woman', 'A musical',
     'Black and white', 'A pilot episode', 'Scared me', 'A documentary', 'Laughed out loud', 'A season finale',
     'A genre I avoid', 'Something subtitled', 'Made me cry', 'Comfort rewatch', 'A new country'];
-  var COMPANY = ['Just me', 'Date', 'Friends', 'Family'];
   var ATTENTION = ['Background', 'Some focus', 'Full focus'];
   var DECADES = [
     { l: 'Before 1980', a: 0, b: 1979 }, { l: '80s', a: 1980, b: 1989 }, { l: '90s', a: 1990, b: 1999 },
@@ -57,12 +56,12 @@
   // ---------- state ----------
   var catalogue = [];
   var byId = {};
-  var ui = { more: false, rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
+  var ui = { rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
 
   function defaults() {
     return {
       mode: 'Both', now: [], want: [], len: 'Any length',
-      company: null, attention: null, decades: [], avoid: [],   // More options
+      attention: null, decades: [], avoid: [],   // fine-tune options
       loved: [], disliked: [], lbSeen: [], lbImport: null,      // taste, kept between nights
       ticketNote: '',
       tickets: [], seen: [],
@@ -317,10 +316,9 @@
     if (!S.decades.length || !t.year) return true;
     return DECADES.some(function (d) { return has(S.decades, d.l) && t.year >= d.a && t.year <= d.b; });
   }
-  // Never relaxed: things you asked to avoid, titles you couldn't stand, and family safety.
+  // Never relaxed: things you asked to avoid and titles you couldn't stand.
   function allowed(t) {
     if (has(S.disliked, t.id)) return false;
-    if (S.company === 'Family' && !t.family) return false;
     for (var i = 0; i < AVOID.length; i++) {
       var a = AVOID[i];
       if (!has(S.avoid, a.l)) continue;
@@ -343,22 +341,8 @@
     if (has(S.loved, t.id) || has(S.lbSeen, t.id)) sc -= 5; // you've seen it
     return sc;
   }
-  function companyScore(t) {
-    var v = t.vibes, n = 0;
-    switch (S.company) {
-      case 'Just me': if (has(v, 'Slow burn') || has(v, 'Tender') || has(v, 'Hidden gem')) n += 1.5; break;
-      case 'Date':
-        if (has(v, 'Date night') || has(t.wants, 'Romantic')) n += 3;
-        if (has(v, 'Funny') || has(v, 'Feel good')) n += 1;
-        break;
-      case 'Friends':
-        ['Funny', 'Cult classic', 'Jump scare', 'Wild', 'Iconic'].forEach(function (x) { if (has(v, x)) n += 1.5; });
-        if ((t.attention || 3) <= 3) n += 1;
-        break;
-      case 'Family': if (has(v, 'Cosy') || has(v, 'Feel good')) n += 1; break;
-    }
-    if (S.attention === 'Full focus' && (t.attention || 3) >= 4) n += 2;
-    return n;
+  function focusScore(t) {
+    return S.attention === 'Full focus' && (t.attention || 3) >= 4 ? 2 : 0;
   }
   // Soft filters are dropped one at a time (last first) when they leave nothing to pick.
   function candidates(kind, need, relaxed) {
@@ -384,7 +368,7 @@
     var needF = S.mode === 'Movies' ? 2 : (S.mode === 'Both' ? 1 : 0);
     var needS = S.mode === 'Series' ? 2 : (S.mode === 'Both' ? 1 : 0);
     var rank = function (list) {
-      return list.map(function (t) { var r = score(t, ctx); r.score += companyScore(t) + tasteScore(t); return r; })
+      return list.map(function (t) { var r = score(t, ctx); r.score += focusScore(t) + tasteScore(t); return r; })
         .sort(function (a, b) { return b.score - a.score; });
     };
     var films = needF ? rank(candidates('film', needF, relaxed)) : [];
@@ -402,11 +386,10 @@
     save();
   }
   function optionsCount() {
-    return (S.company ? 1 : 0) + (S.attention ? 1 : 0) + S.decades.length + S.avoid.length;
+    return (S.attention ? 1 : 0) + S.decades.length + S.avoid.length;
   }
   function optionsLine() {
     var bits = [];
-    if (S.company) bits.push(S.company === 'Just me' ? 'Solo' : (S.company === 'Date' ? 'Date night' : 'With ' + lc(S.company)));
     if (S.attention) bits.push(S.attention);
     if (S.decades.length) bits.push(S.decades.join(', '));
     if (S.avoid.length) bits.push('No ' + listText(S.avoid.map(lc)));
@@ -469,27 +452,23 @@
       '<input class="search" id="t-' + key + '" type="search" autocomplete="off" placeholder="Search our ' + catalogue.length + ' titles" data-taste="' + key + '">' +
       '<div class="sugg" id="s-' + key + '" role="listbox" aria-label="Matching titles"></div></div>';
   }
+  // Optional fine-tuning, always visible: the Tonight screen scrolls and the buttons stay pinned.
   function moreOptions() {
-    var n = optionsCount() + S.loved.length + S.disliked.length;
-    var head = '<button type="button" class="more-toggle" data-act="more" aria-expanded="' + ui.more + '" aria-controls="more">' +
-      '<span>More options' + (n ? ' <span class="pill" style="margin-left:6px">' + n + ' on</span>' : '') + '</span>' + ICON.chev + '</button>';
-    if (!ui.more) return '<div class="more">' + head + '</div>';
     var lb = S.lbImport;
-    return '<div class="more" >' + head + '<div id="more" class="more-body">' +
-      '<div class="group" role="group" aria-labelledby="l-co"><p class="label" id="l-co">Who\'s watching?</p><div class="chips">' + single(COMPANY, 'company') + '</div>' +
-        (S.company === 'Family' ? '<p class="note">Family picks are rated G or PG in the US, or are hand-picked series, and have no violence, gore, scares or sad endings flagged.</p>' : '') + '</div>' +
+    return '<div class="more"><div class="more-head"><p class="h2" style="font-size:19px">Fine-tune <span class="sub">(optional)</span></p>' +
+        (optionsCount() ? '<button type="button" class="linkbtn" data-act="clearopts">Clear</button>' : '') + '</div>' +
+      '<div class="more-body">' +
       '<div class="group" role="group" aria-labelledby="l-at"><p class="label" id="l-at">How much attention can I give?</p><div class="chips grid3">' + single(ATTENTION, 'attention') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-de"><p class="label" id="l-de">Which decade?</p><div class="chips">' + multi(DECADES.map(function (d) { return d.l; }), 'decades') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-av"><p class="label" id="l-av">Please avoid</p><div class="chips">' + multi(AVOID.map(function (a) { return a.l; }), 'avoid') + '</div></div>' +
       tasteBox('loved', 'Films and series I loved') +
       tasteBox('disliked', 'Films and series I couldn\'t stand') +
       '<div class="group"><p class="label">Import from Letterboxd</p>' +
-        '<p class="note">Export your data from your Letterboxd account settings, then choose the ZIP file here, or the ratings.csv inside it. It is read on this device only and never uploaded.</p>' +
+        '<p class="note">Already rate films on Letterboxd? Export your data from your Letterboxd account settings, then choose the ZIP file here (or the ratings.csv inside it) to fill in the two lists above in one go. It is read on this device only and never uploaded.</p>' +
         '<label class="btn" for="lb-file" style="align-self:flex-start">Choose Letterboxd export</label>' +
         '<input id="lb-file" class="sr-only" type="file" accept=".zip,.csv,text/csv,application/zip">' +
         (lb ? '<p class="note" style="color:#dfe5ff">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
       '</div>' +
-      (optionsCount() ? '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="clearopts">Clear options</button>' : '') +
     '</div></div>';
   }
 
@@ -810,8 +789,7 @@
       case 'chip': toggleIn(S[el.getAttribute('data-key')], v); save(); render(); break;
       case 'len': S.len = v; save(); render(); break;
       case 'opt1': { var k1 = el.getAttribute('data-key'); S[k1] = S[k1] === v ? null : v; save(); render(); break; }
-      case 'more': ui.more = !ui.more; render(); break;
-      case 'clearopts': S.company = null; S.attention = null; S.decades = []; S.avoid = []; save(); render(); break;
+      case 'clearopts': S.attention = null; S.decades = []; S.avoid = []; save(); render(); break;
       case 'taste': {
         var lst = el.getAttribute('data-list'), other = lst === 'loved' ? 'disliked' : 'loved', tid = el.getAttribute('data-id');
         S[other] = S[other].filter(function (x) { return x !== tid; });

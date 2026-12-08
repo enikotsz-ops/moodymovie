@@ -205,7 +205,9 @@ nav.tabs a.plus { font-size: 20px; font-weight: 700; }
 .rate { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--raised); }
 
 /* More options */
-.more { border-top: 1px solid var(--line); padding-top: 4px; }
+.more { border-top: 1px solid var(--line); padding-top: 12px; }
+.more-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.more-head .sub { font-family: var(--sans); font-size: 13px; font-weight: 500; }
 .more-toggle { width: 100%; min-height: 48px; background: none; border: 0; color: var(--text); font-family: var(--serif); font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 0; }
 .more-toggle[aria-expanded="true"] svg.chev { transform: rotate(180deg); }
 .more-body { display: flex; flex-direction: column; gap: 16px; padding: 6px 0 8px; }
