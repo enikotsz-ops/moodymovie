@@ -232,3 +232,11 @@ SEEDS = [
 ("Ripley (TV series)", "s", "TQ", ["Slow burn", "Hidden gem"], 4, "v", "A stylish black and white noir about a gifted liar."),
 ("Friends", "s", "LC", ["Nostalgic", "Cosy"], 1, "", "Familiar faces and easy laughs. Comfort TV."),
 ]
+
+# Series that suit watching with children. Films use their US MPA rating (G or PG) from Wikidata
+# plus the content flags above; series have no reliable rating on Wikidata, so they are listed by hand.
+FAMILY_SERIES = {
+    "Bluey (2018 TV series)",
+    "The Great British Bake Off",
+    "Planet Earth II",
+}

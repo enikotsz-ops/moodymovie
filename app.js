@@ -27,6 +27,17 @@
     'Watched a blind ticket', 'A 1990s classic', 'Animated', 'A true story', 'Directed by a woman', 'A musical',
     'Black and white', 'A pilot episode', 'Scared me', 'A documentary', 'Laughed out loud', 'A season finale',
     'A genre I avoid', 'Something subtitled', 'Made me cry', 'Comfort rewatch', 'A new country'];
+  var COMPANY = ['Just me', 'Date', 'Friends', 'Family'];
+  var ATTENTION = ['Background', 'Some focus', 'Full focus'];
+  var DECADES = [
+    { l: 'Before 1980', a: 0, b: 1979 }, { l: '80s', a: 1980, b: 1989 }, { l: '90s', a: 1990, b: 1999 },
+    { l: '2000s', a: 2000, b: 2009 }, { l: '2010s', a: 2010, b: 2019 }, { l: '2020s', a: 2020, b: 2999 }
+  ];
+  var AVOID = [
+    { l: 'Jump scares', f: 'jump scares' }, { l: 'Gore', f: 'gore' }, { l: 'Violence', f: 'violence' },
+    { l: 'Sad endings', f: 'sad ending' }, { l: 'Animal harm', f: 'animal harm' }, { l: 'Subtitles', sub: true }
+  ];
+  var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
   var LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 
   var ICON = {
@@ -46,11 +57,14 @@
   // ---------- state ----------
   var catalogue = [];
   var byId = {};
-  var ui = { rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
+  var ui = { more: false, rate: null, open: null, filter: 'All', spinning: false, angle: 0, wheelKind: 'Either', spun: null, toastTimer: null };
 
   function defaults() {
     return {
       mode: 'Both', now: [], want: [], len: 'Any length',
+      company: null, attention: null, decades: [], avoid: [],   // More options
+      loved: [], disliked: [], lbSeen: [], lbImport: null,      // taste, kept between nights
+      ticketNote: '',
       tickets: [], seen: [],
       queue: [],          // {id, mood, at}
       picks: [],          // {id, at, now, want, source}
@@ -293,20 +307,92 @@
     if (S.len === 'Up to 2h') return t.runtime <= 120;
     return true;
   }
+  function fitsAttention(t) {
+    var a = t.attention || 3;
+    if (S.attention === 'Background') return a <= 2;
+    if (S.attention === 'Some focus') return a <= 3;
+    return true;
+  }
+  function fitsDecade(t) {
+    if (!S.decades.length || !t.year) return true;
+    return DECADES.some(function (d) { return has(S.decades, d.l) && t.year >= d.a && t.year <= d.b; });
+  }
+  // Never relaxed: things you asked to avoid, titles you couldn't stand, and family safety.
+  function allowed(t) {
+    if (has(S.disliked, t.id)) return false;
+    if (S.company === 'Family' && !t.family) return false;
+    for (var i = 0; i < AVOID.length; i++) {
+      var a = AVOID[i];
+      if (!has(S.avoid, a.l)) continue;
+      if (a.sub ? t.subtitled : has(t.flags || [], a.f)) return false;
+    }
+    return true;
+  }
+  function similarity(a, b) {
+    var n = 0;
+    a.vibes.forEach(function (v) { if (has(b.vibes, v)) n += 1; });
+    a.wants.forEach(function (v) { if (has(b.wants, v)) n += 0.5; });
+    (a.genres || []).forEach(function (v) { if (has(b.genres || [], v)) n += 0.5; });
+    return n;
+  }
+  function tasteScore(t) {
+    var sc = 0, best = 0, worst = 0;
+    S.loved.forEach(function (id) { var x = byId[id]; if (x && x.id !== t.id) best = Math.max(best, similarity(t, x)); });
+    S.disliked.forEach(function (id) { var x = byId[id]; if (x) worst = Math.max(worst, similarity(t, x)); });
+    sc += Math.min(3, best * 0.7) - Math.min(4, worst * 0.9);
+    if (has(S.loved, t.id) || has(S.lbSeen, t.id)) sc -= 5; // you've seen it
+    return sc;
+  }
+  function companyScore(t) {
+    var v = t.vibes, n = 0;
+    switch (S.company) {
+      case 'Just me': if (has(v, 'Slow burn') || has(v, 'Tender') || has(v, 'Hidden gem')) n += 1.5; break;
+      case 'Date':
+        if (has(v, 'Date night') || has(t.wants, 'Romantic')) n += 3;
+        if (has(v, 'Funny') || has(v, 'Feel good')) n += 1;
+        break;
+      case 'Friends':
+        ['Funny', 'Cult classic', 'Jump scare', 'Wild', 'Iconic'].forEach(function (x) { if (has(v, x)) n += 1.5; });
+        if ((t.attention || 3) <= 3) n += 1;
+        break;
+      case 'Family': if (has(v, 'Cosy') || has(v, 'Feel good')) n += 1; break;
+    }
+    if (S.attention === 'Full focus' && (t.attention || 3) >= 4) n += 2;
+    return n;
+  }
+  // Soft filters are dropped one at a time (last first) when they leave nothing to pick.
+  function candidates(kind, need, relaxed) {
+    var soft = [
+      { name: 'length', on: kind === 'film' && S.len !== 'Any length', fn: fitsLength },
+      { name: 'attention', on: S.attention === 'Background' || S.attention === 'Some focus', fn: fitsAttention },
+      { name: 'decade', on: S.decades.length > 0, fn: fitsDecade }
+    ].filter(function (f) { return f.on; });
+    var base = catalogue.filter(function (t) { return t.kind === kind && allowed(t); });
+    for (var k = soft.length; k >= 0; k--) {
+      var use = soft.slice(0, k);
+      var list = base.filter(function (t) { return use.every(function (f) { return f.fn(t); }); });
+      if (list.length >= need || k === 0) {
+        soft.slice(k).forEach(function (f) { if (!has(relaxed, f.name)) relaxed.push(f.name); });
+        return list;
+      }
+    }
+    return base;
+  }
   function printTickets(fresh) {
     var ctx = { want: S.want, now: S.now, avoid: fresh ? S.seen.slice(-24) : [] };
-    var films = [], series = [];
-    catalogue.forEach(function (t) {
-      if (t.kind === 'film') { if (fitsLength(t)) films.push(score(t, ctx)); }
-      else series.push(score(t, ctx));
-    });
-    var byScore = function (a, b) { return b.score - a.score; };
-    films.sort(byScore); series.sort(byScore);
-    var picks;
-    if (S.mode === 'Movies') picks = films.slice(0, 2);
-    else if (S.mode === 'Series') picks = series.slice(0, 2);
-    else picks = [films[0], series[0]].filter(Boolean);
+    var relaxed = [];
+    var needF = S.mode === 'Movies' ? 2 : (S.mode === 'Both' ? 1 : 0);
+    var needS = S.mode === 'Series' ? 2 : (S.mode === 'Both' ? 1 : 0);
+    var rank = function (list) {
+      return list.map(function (t) { var r = score(t, ctx); r.score += companyScore(t) + tasteScore(t); return r; })
+        .sort(function (a, b) { return b.score - a.score; });
+    };
+    var films = needF ? rank(candidates('film', needF, relaxed)) : [];
+    var series = needS ? rank(candidates('series', needS, relaxed)) : [];
+    var picks = films.slice(0, needF).concat(series.slice(0, needS));
     S.tickets = picks.map(function (p) { return { id: p.t.id, matched: p.matched }; });
+    S.ticketNote = !picks.length ? 'Nothing in the catalogue fits everything you asked to avoid. Try removing an option.'
+      : (relaxed.length ? 'Not enough titles matched, so we loosened your ' + listText(relaxed) + ' setting.' : '');
     picks.forEach(function (p) {
       S.seen.push(p.t.id);
       S.picks.unshift({ id: p.t.id, at: Date.now(), now: S.now.slice(), want: S.want.slice(), source: 'ticket' });
@@ -314,6 +400,17 @@
     S.seen = S.seen.slice(-60);
     S.picks = S.picks.slice(0, 40);
     save();
+  }
+  function optionsCount() {
+    return (S.company ? 1 : 0) + (S.attention ? 1 : 0) + S.decades.length + S.avoid.length;
+  }
+  function optionsLine() {
+    var bits = [];
+    if (S.company) bits.push(S.company === 'Just me' ? 'Solo' : (S.company === 'Date' ? 'Date night' : 'With ' + lc(S.company)));
+    if (S.attention) bits.push(S.attention);
+    if (S.decades.length) bits.push(S.decades.join(', '));
+    if (S.avoid.length) bits.push('No ' + listText(S.avoid.map(lc)));
+    return bits.join(' · ');
   }
   function moodLine() {
     var a = S.now.length ? listText(S.now.map(function (x, i) { return i ? lc(x) : x; })) : '';
@@ -345,11 +442,55 @@
       '<div class="group" role="group" aria-labelledby="l-now"><p class="label" id="l-now">Right now I feel</p><div class="chips">' + chips(FEEL_NOW, 'now') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-want"><p class="label" id="l-want">By the end I want to feel</p><div class="chips">' + chips(WANTS, 'want') + '</div></div>' +
       len +
+      moreOptions() +
       '<div class="cta">' +
         '<button type="button" class="btn btn-yellow" data-act="print">Print my tickets</button>' +
         '<a class="btn btn-red" href="#roulette">' + ICON.spade(20) + 'All on red</a>' +
       '</div>' +
     '</section>';
+  }
+
+  function single(list, key) {
+    return list.map(function (v) {
+      return '<button type="button" class="chip" data-act="opt1" data-key="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + (S[key] === v) + '">' + esc(v) + '</button>';
+    }).join('');
+  }
+  function multi(list, key) {
+    return list.map(function (v) {
+      return '<button type="button" class="chip" data-act="chip" data-key="' + key + '" data-v="' + esc(v) + '" aria-pressed="' + has(S[key], v) + '">' + esc(v) + '</button>';
+    }).join('');
+  }
+  function tasteBox(key, label) {
+    var chips = S[key].filter(function (id) { return byId[id]; }).map(function (id) {
+      return '<button type="button" class="chip on-x" data-act="untaste" data-list="' + key + '" data-id="' + esc(id) + '" aria-label="Remove ' + esc(byId[id].title) + '">' + esc(byId[id].title) + ' <span aria-hidden="true">×</span></button>';
+    }).join('');
+    return '<div class="group"><label class="label" for="t-' + key + '">' + label + '</label>' +
+      (chips ? '<div class="chips">' + chips + '</div>' : '') +
+      '<input class="search" id="t-' + key + '" type="search" autocomplete="off" placeholder="Search our ' + catalogue.length + ' titles" data-taste="' + key + '">' +
+      '<div class="sugg" id="s-' + key + '" role="listbox" aria-label="Matching titles"></div></div>';
+  }
+  function moreOptions() {
+    var n = optionsCount() + S.loved.length + S.disliked.length;
+    var head = '<button type="button" class="more-toggle" data-act="more" aria-expanded="' + ui.more + '" aria-controls="more">' +
+      '<span>More options' + (n ? ' <span class="pill" style="margin-left:6px">' + n + ' on</span>' : '') + '</span>' + ICON.chev + '</button>';
+    if (!ui.more) return '<div class="more">' + head + '</div>';
+    var lb = S.lbImport;
+    return '<div class="more" >' + head + '<div id="more" class="more-body">' +
+      '<div class="group" role="group" aria-labelledby="l-co"><p class="label" id="l-co">Who\'s watching?</p><div class="chips">' + single(COMPANY, 'company') + '</div>' +
+        (S.company === 'Family' ? '<p class="note">Family picks are rated G or PG in the US, or are hand-picked series, and have no violence, gore, scares or sad endings flagged.</p>' : '') + '</div>' +
+      '<div class="group" role="group" aria-labelledby="l-at"><p class="label" id="l-at">How much attention can I give?</p><div class="chips grid3">' + single(ATTENTION, 'attention') + '</div></div>' +
+      '<div class="group" role="group" aria-labelledby="l-de"><p class="label" id="l-de">Which decade?</p><div class="chips">' + multi(DECADES.map(function (d) { return d.l; }), 'decades') + '</div></div>' +
+      '<div class="group" role="group" aria-labelledby="l-av"><p class="label" id="l-av">Please avoid</p><div class="chips">' + multi(AVOID.map(function (a) { return a.l; }), 'avoid') + '</div></div>' +
+      tasteBox('loved', 'Films and series I loved') +
+      tasteBox('disliked', 'Films and series I couldn\'t stand') +
+      '<div class="group"><p class="label">Import from Letterboxd</p>' +
+        '<p class="note">Export your data from your Letterboxd account settings, then choose the ZIP file here, or the ratings.csv inside it. It is read on this device only and never uploaded.</p>' +
+        '<label class="btn" for="lb-file" style="align-self:flex-start">Choose Letterboxd export</label>' +
+        '<input id="lb-file" class="sr-only" type="file" accept=".zip,.csv,text/csv,application/zip">' +
+        (lb ? '<p class="note" style="color:#dfe5ff">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
+      '</div>' +
+      (optionsCount() ? '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="clearopts">Clear options</button>' : '') +
+    '</div></div>';
   }
 
   function ticketHtml(tk, n) {
@@ -381,7 +522,9 @@
     if (!S.tickets.length) printTickets(false);
     return '<section class="screen">' +
       '<div class="head"><a class="back" href="#tonight" aria-label="Back to mood check-in">' + ICON.back + '</a>' +
-        '<div style="flex:1"><h1 class="h1">Tonight\'s tickets</h1><div class="sub">' + esc(moodLine()) + '</div></div></div>' +
+        '<div style="flex:1"><h1 class="h1">Tonight\'s tickets</h1><div class="sub">' + esc(moodLine()) + '</div>' +
+          (optionsLine() ? '<div class="sub">' + esc(optionsLine()) + '</div>' : '') + '</div></div>' +
+      (S.ticketNote ? '<p class="banner" style="margin:0">' + esc(S.ticketNote) + '</p>' : '') +
       S.tickets.map(function (tk, i) { return ticketHtml(tk, i + 1); }).join('') +
       '<a class="wild" href="#roulette"><div class="spade-dot">' + ICON.spade(26) + '</div>' +
         '<div style="flex:1"><div class="h2">Wildcard roulette</div><div class="sub">Not feeling these? Spin for a surprise film or series.</div></div>' + ICON.next + '</a>' +
@@ -626,7 +769,7 @@
     // only land on vibes that have something to show
     var options = [];
     VIBES.forEach(function (v, k) {
-      var pool = catalogue.filter(function (t) { return has(t.vibes, v) && (!kind || t.kind === kind); });
+      var pool = catalogue.filter(function (t) { return has(t.vibes, v) && (!kind || t.kind === kind) && allowed(t); });
       if (pool.length) options.push({ k: k, vibe: v, pool: pool });
     });
     if (!options.length) return;
@@ -666,6 +809,24 @@
       case 'mode': S.mode = v; save(); render(); break;
       case 'chip': toggleIn(S[el.getAttribute('data-key')], v); save(); render(); break;
       case 'len': S.len = v; save(); render(); break;
+      case 'opt1': { var k1 = el.getAttribute('data-key'); S[k1] = S[k1] === v ? null : v; save(); render(); break; }
+      case 'more': ui.more = !ui.more; render(); break;
+      case 'clearopts': S.company = null; S.attention = null; S.decades = []; S.avoid = []; save(); render(); break;
+      case 'taste': {
+        var lst = el.getAttribute('data-list'), other = lst === 'loved' ? 'disliked' : 'loved', tid = el.getAttribute('data-id');
+        S[other] = S[other].filter(function (x) { return x !== tid; });
+        if (!has(S[lst], tid)) S[lst].push(tid);
+        save(); render();
+        var again = document.getElementById('t-' + lst); if (again) again.focus();
+        break;
+      }
+      case 'untaste': { var ul = el.getAttribute('data-list'), uid = el.getAttribute('data-id'); S[ul] = S[ul].filter(function (x) { return x !== uid; }); save(); render(); break; }
+      case 'lbclear': {
+        var imp = S.lbImport || {};
+        S.loved = S.loved.filter(function (x) { return !has(imp.loved || [], x); });
+        S.disliked = S.disliked.filter(function (x) { return !has(imp.disliked || [], x); });
+        S.lbSeen = []; S.lbImport = null; save(); render(); toast('Letterboxd import removed'); break;
+      }
       case 'print': printTickets(true); go('tickets'); break;
       case 'more': printTickets(true); render(); document.getElementById('main').scrollTop = 0; break;
       case 'queue': queueToggle(el.getAttribute('data-id'), el.getAttribute('data-mood'), el.getAttribute('data-src')); render(); break;
@@ -722,6 +883,93 @@
         S = defaults(); save(); render(); toast('Cleared');
         break;
     }
+  });
+  function norm(x) {
+    return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
+  }
+  document.addEventListener('input', function (e) {
+    var inp = e.target.closest && e.target.closest('[data-taste]');
+    if (!inp) return;
+    var key = inp.getAttribute('data-taste'), q = norm(inp.value), box = document.getElementById('s-' + key);
+    if (!box) return;
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    var hits = catalogue.filter(function (t) { return norm(t.title).indexOf(q) !== -1 && !has(S[key], t.id); }).slice(0, 6);
+    box.innerHTML = hits.length ? hits.map(function (t) {
+      return '<button type="button" role="option" class="sugg-item" data-act="taste" data-list="' + key + '" data-id="' + esc(t.id) + '">' +
+        esc(t.title) + ' <span>' + esc((t.kind === 'series' ? 'Series' : 'Film') + (t.year ? ' · ' + t.year : '')) + '</span></button>';
+    }).join('') : '<p class="note" style="padding:6px 2px">Not in our catalogue yet.</p>';
+  });
+
+  // --- Letterboxd import (runs in the browser; the file never leaves the device)
+  function parseCsv(text) {
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    if (!rows.length) return [];
+    var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+    return rows.slice(1).filter(function (r) { return r.length > 1; }).map(function (r) {
+      var o = {}; head.forEach(function (h, j) { o[h] = (r[j] || '').trim(); }); return o;
+    });
+  }
+  function loadScript(src) {
+    return new Promise(function (ok, fail) {
+      if (window.JSZip) return ok();
+      var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { fail(new Error('zip reader')); };
+      document.head.appendChild(sc);
+    });
+  }
+  function readExport(file) {
+    if (/\.csv$/i.test(file.name)) return file.text().then(function (t) { return [{ name: file.name, text: t }]; });
+    return loadScript(JSZIP_URL).then(function () { return window.JSZip.loadAsync(file); }).then(function (zip) {
+      var wanted = Object.keys(zip.files).filter(function (n) { return /(^|\/)(ratings|watched|diary)\.csv$/i.test(n); });
+      return Promise.all(wanted.map(function (n) { return zip.files[n].async('string').then(function (t) { return { name: n, text: t }; }); }));
+    });
+  }
+  function importLetterboxd(file) {
+    readExport(file).then(function (files) {
+      var index = {};
+      catalogue.forEach(function (t) { var k = norm(t.title); (index[k] = index[k] || []).push(t); });
+      function find(name, year) {
+        var list = index[norm(name)] || [], y = parseInt(year, 10);
+        return list.filter(function (t) { return !y || !t.year || Math.abs(t.year - y) <= 1; })[0];
+      }
+      var seen = {}, loved = [], disliked = [], total = 0;
+      files.forEach(function (f) {
+        parseCsv(f.text).forEach(function (r) {
+          var name = r.name || r.title, t = name && find(name, r.year);
+          total++;
+          if (!t) return;
+          seen[t.id] = true;
+          var rating = parseFloat(r.rating);
+          if (rating >= 4 && !has(loved, t.id)) loved.push(t.id);
+          if (rating && rating <= 2 && !has(disliked, t.id)) disliked.push(t.id);
+        });
+      });
+      if (!total) { toast('No films found in that file. Try ratings.csv from the export.'); return; }
+      var ids = Object.keys(seen);
+      var addL = loved.filter(function (x) { return !has(S.loved, x) && !has(S.disliked, x); });
+      var addD = disliked.filter(function (x) { return !has(S.loved, x) && !has(S.disliked, x); });
+      S.loved = S.loved.concat(addL); S.disliked = S.disliked.concat(addD); S.lbSeen = ids;
+      S.lbImport = { at: Date.now(), loved: addL, disliked: addD,
+        text: ids.length + ' of your Letterboxd films are in our catalogue: ' + addL.length + ' loved, ' + addD.length + ' couldn\'t stand. We won\'t suggest ones you have seen.' };
+      save(); render(); toast('Letterboxd imported');
+    }).catch(function (err) {
+      toast(err && err.message === 'zip reader' ? 'Could not open the ZIP here. Unzip it and choose ratings.csv.' : 'Could not read that file');
+    });
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'lb-file' && e.target.files && e.target.files[0]) importLetterboxd(e.target.files[0]);
   });
   window.addEventListener('hashchange', route);
 

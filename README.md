@@ -9,7 +9,7 @@ Everything a viewer does (queue, picks, bingo card) is saved in their own browse
 
 | Path | What it is |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js` | The app: Tonight, Tickets, Wildcard roulette, Queue, Quests (Mood Bingo), +1 invite |
+| `index.html`, `styles.css`, `app.js` | The app: Tonight (with More options: who's watching, attention, decade, things to avoid, titles you loved or couldn't stand, Letterboxd import), Tickets, Wildcard roulette, Queue with Watched it, Quests (Mood Bingo), +1 invite |
 | `data/catalogue.json` | 197 films and series, one per line |
 | `data/sources.json` | Build date and data licences |
 | `tools/seeds.py` | The hand-written list: title, mood tags, roulette vibes, attention level, content flags, "why" line |
@@ -38,5 +38,7 @@ Any static host works: upload the folder as it is. Then set `INVITE_URL` at the 
 
 * Facts (year, runtime, seasons, genres, language, Rotten Tomatoes and IMDb ids): Wikidata, CC0.
 * Synopses: adapted from the English Wikipedia lead section of each title, CC BY-SA 4.0. Each title links to its article.
+* Age suitability for "Family": US MPA rating (G or PG) from Wikidata where present, plus our content flags. Series are listed by hand in `tools/seeds.py`.
+* Letterboxd import reads the person's own export file in their browser. Nothing is uploaded.
 * Mood tags, vibes, attention level, content flags and "why" lines: written for Moody Movie.
 * Rotten Tomatoes, Wikipedia and "where to watch" are plain outbound links. No scores or reviews are copied.

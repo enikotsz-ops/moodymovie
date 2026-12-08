@@ -102,7 +102,7 @@ main {
 .btn-red { background: var(--red); border-color: var(--red-line); color: #fff; }
 .btn-red:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.cta { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; padding-top: 6px; }
+.cta { margin-top: auto; position: sticky; bottom: -24px; z-index: 4; padding-bottom: 14px; background: linear-gradient(180deg, transparent, rgba(13, 18, 50, .92) 30%); display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; padding-top: 6px; }
 .cta .btn { min-height: 50px; border-radius: 14px; font-size: 16px; }
 .cta .btn-red { font-size: 15px; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -203,3 +203,17 @@ nav.tabs a.plus { font-size: 20px; font-weight: 700; }
   .result { animation: none; }
 }
 .rate { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--raised); }
+
+/* More options */
+.more { border-top: 1px solid var(--line); padding-top: 4px; }
+.more-toggle { width: 100%; min-height: 48px; background: none; border: 0; color: var(--text); font-family: var(--serif); font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 0; }
+.more-toggle[aria-expanded="true"] svg.chev { transform: rotate(180deg); }
+.more-body { display: flex; flex-direction: column; gap: 16px; padding: 6px 0 8px; }
+.search { width: 100%; min-height: 46px; border-radius: 10px; border: 1.5px solid var(--line2); background: rgba(6, 10, 28, .6); color: var(--text); padding: 0 12px; font-size: 16px; font-family: inherit; }
+.search::placeholder { color: var(--muted); }
+.sugg { display: flex; flex-direction: column; gap: 4px; }
+.sugg:empty { display: none; }
+.sugg-item { min-height: 44px; text-align: left; padding: 8px 12px; border-radius: 10px; border: 0; background: var(--raised); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.sugg-item span { color: var(--soft); font-weight: 400; font-size: 12px; }
+.sugg-item:hover { background: rgba(40, 52, 110, .95); }
+.chip.on-x { background: rgba(250, 238, 84, .14); border-color: rgba(250, 238, 84, .5); color: var(--text); }

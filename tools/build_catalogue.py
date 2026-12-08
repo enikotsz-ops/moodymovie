@@ -22,7 +22,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from seeds import SEEDS  # noqa: E402
+from seeds import SEEDS, FAMILY_SERIES  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "data", "catalogue.json")
 CACHE = os.path.join(HERE, ".cache")
@@ -238,6 +238,17 @@ def wikidata_entities(ids, props):
     return out
 
 
+def family_friendly(r, rating, genres):
+    """Suitable to watch with children: our judgement, backed by the MPA rating where Wikidata has one."""
+    if r["kind"] == "s":
+        return r["seed"] in FAMILY_SERIES
+    if set(r["flags"]) & set("vgxsd"):
+        return False
+    if rating:
+        return bool(re.match(r"^(G|PG)\b(?!-13)", rating))
+    return bool(re.search(r"anim|family|children", " ".join(genres), re.I))
+
+
 def slug(s):
     s = s.lower().replace("&", "and")
     s = re.sub(r"[^a-z0-9]+", "-", s)
@@ -275,7 +286,7 @@ def main():
     ref_ids = set()
     for r in rows:
         e = ents.get(r["qid"], {})
-        for p in ("P136", "P364", "P495", "P31"):
+        for p in ("P136", "P364", "P495", "P31", "P1657"):
             for v in claim_values(e, p):
                 ref_ids.add(v["id"])
     labels = {k: v.get("labels", {}).get("en", {}).get("value") for k, v in wikidata_entities(list(ref_ids), "labels").items()}
@@ -317,6 +328,8 @@ def main():
         langs = [labels.get(v["id"]) for v in claim_values(e, "P364") if labels.get(v["id"])]
         countries = [labels.get(v["id"]) for v in claim_values(e, "P495") if labels.get(v["id"])]
         rt = claim_values(e, "P1258")
+        ratings = [labels.get(v["id"]) or "" for v in claim_values(e, "P1657")]
+        rating = ratings[0] if ratings else None
         imdb = claim_values(e, "P345")
 
         item = {
@@ -334,6 +347,8 @@ def main():
             "vibes": r["vibes"],
             "attention": r["attention"],
             "flags": [FLAGS[c] for c in r["flags"]],
+            "rating": rating,
+            "family": family_friendly(r, rating, genres),
             "why": r["why"],
             "links": {
                 "wikipedia": r["wiki_url"],
