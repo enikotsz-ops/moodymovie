@@ -22,7 +22,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from seeds import SEEDS, FAMILY_SERIES, EXTRA_WANTS  # noqa: E402
+from seeds import SEEDS, FAMILY_SERIES, EXTRA_WANTS, EXTRA_FLAGS  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "data", "catalogue.json")
 CACHE = os.path.join(HERE, ".cache")
@@ -35,7 +35,7 @@ WANTS = {
     "M": "Moved to tears", "I": "Inspired", "B": "Mind-blown", "R": "Romantic", "U": "Uplifted",
 }
 FLAGS = {"s": "jump scares", "g": "gore", "v": "violence", "d": "sad ending",
-         "x": "sexual violence", "a": "animal harm"}
+         "x": "sexual violence", "a": "animal harm", "k": "death", "n": "sex"}
 
 MINUTE, HOUR = "Q7727", "Q25235"
 
@@ -359,6 +359,11 @@ def main():
                 "imdb": ("https://www.imdb.com/title/" + imdb[0] + "/") if imdb else None,
             },
         }
+        for c in EXTRA_FLAGS.get(item["id"], ""):
+            if FLAGS[c] not in item["flags"]:
+                item["flags"].append(FLAGS[c])
+            if c in "nx":
+                item["family"] = False
         if r["kind"] == "f":
             item["runtime"] = minutes_of(claim_values(e, "P2047"))
             if not item["runtime"]:

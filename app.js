@@ -71,7 +71,8 @@
   ];
   var AVOID = [
     { l: 'Jump scares', f: 'jump scares' }, { l: 'Gore', f: 'gore' }, { l: 'Violence', f: 'violence' },
-    { l: 'Sad endings', f: 'sad ending' }, { l: 'Animal harm', f: 'animal harm' }, { l: 'Subtitles', sub: true }
+    { l: 'Sad endings', f: 'sad ending' }, { l: 'Death', f: 'death' }, { l: 'Sex', f: 'sex' },
+    { l: 'Animal harm', f: 'animal harm' }, { l: 'Subtitles', sub: true }
   ];
   var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
@@ -513,7 +514,6 @@
   }
   // Optional fine-tuning, always visible: the Tonight screen scrolls and the buttons stay pinned.
   function moreOptions() {
-    var tasteSet = S.loved.length + S.disliked.length;
     return '<div class="more"><div class="more-head"><p class="h2" style="font-size:19px">Fine-tune <span class="sub">(optional)</span></p>' +
         (optionsCount() ? '<button type="button" class="linkbtn" data-act="clearopts">Clear</button>' : '') + '</div>' +
       '<div class="more-body">' +
@@ -523,7 +523,6 @@
         '<output id="span-out" for="span" class="span-out">' + esc(SPAN[S.span]) + '</output></div>' +
       '<div class="group" role="group" aria-labelledby="l-de"><p class="label" id="l-de">Which decade?</p><div class="chips">' + multi(DECADES.map(function (d) { return d.l; }), 'decades') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-av"><p class="label" id="l-av">Please avoid</p><div class="chips">' + multi(AVOID.map(function (a) { return a.l; }), 'avoid') + '</div></div>' +
-      '<a class="linkbtn" style="align-self:flex-start" href="#you">' + (tasteSet ? 'Your taste: ' + S.loved.length + ' loved, ' + S.disliked.length + ' not for you · Edit in You' : 'Tell us films you love in You (optional)') + '</a>' +
     '</div></div>';
   }
 
@@ -729,9 +728,8 @@
     var c = S.bingo;
     var picks = S.picks.filter(function (p) { return byId[p.id]; }).slice(0, 6);
     return '<section class="screen">' +
-      '<h1 class="h1">Quests</h1>' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
-        '<h2 class="h2">Pick \'n\' Mix</h2>' +
+        '<h1 class="h1">Pick \'n\' Mix</h1>' +
         '<button type="button" class="btn" style="min-height:40px" data-act="reshuffle">Reshuffle</button>' +
       '</div>' +
       '<p class="sub" style="margin:0">Pick up to three and see your film or TV series recommendation.</p>' +
@@ -841,7 +839,7 @@
     privacy: { tab: 'you', view: viewPrivacy },
     plus: { tab: 'you', view: viewYou }   // old links to the +1 tab still work
   };
-  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Quests', 'bingo-last': 'Quests', you: 'You', plus: 'You', join: 'Join the beta list', privacy: 'Privacy' };
+  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: "Pick 'n' Mix", bingo: "Pick 'n' Mix", 'bingo-last': "Pick 'n' Mix", you: 'You', plus: 'You', join: 'Join the beta list', privacy: 'Privacy' };
   var current = null;
 
   function route() {
