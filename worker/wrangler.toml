@@ -1,0 +1,9 @@
+# Only needed if you deploy with the Wrangler command line tool.
+# Deploying by pasting signup.js into the Cloudflare dashboard works without this file.
+name = "moodymovie-signup"
+main = "signup.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://enikotsz-ops.github.io"
+# RESEND_API_KEY is a secret: add it in the dashboard, or run `wrangler secret put RESEND_API_KEY`.

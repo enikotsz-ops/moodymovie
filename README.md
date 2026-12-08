@@ -42,3 +42,18 @@ Live on GitHub Pages at https://enikotsz-ops.github.io/moodymovie/ (Settings, Pa
 * Letterboxd import reads the person's own export file in their browser. Nothing is uploaded.
 * Mood tags, vibes, attention level, content flags and "why" lines: written for Moody Movie.
 * Rotten Tomatoes, Wikipedia and "where to watch" are plain outbound links. No scores or reviews are copied.
+
+## Beta list signup (Resend)
+
+The **Join the beta list** page (`#join`) posts an email to a small Cloudflare Worker in `worker/signup.js`,
+which adds it to your Resend contacts. The Resend API key lives only on Cloudflare, never in the website,
+because anything in the website's code is public.
+
+1. In Resend, create an API key (API Keys). Give it the narrowest access that can still create contacts.
+2. In Cloudflare, create a Worker (Workers & Pages, Create, Hello World), open its code editor, paste in `worker/signup.js` and deploy.
+3. In the Worker's Settings, Variables and Secrets, add:
+   * `RESEND_API_KEY` as a **secret**, with the key from step 1.
+   * `ALLOWED_ORIGIN` = `https://enikotsz-ops.github.io` (no trailing slash).
+4. Copy the Worker's address (it ends in `.workers.dev`) into `SIGNUP_ENDPOINT` at the top of `app.js`.
+
+Until `SIGNUP_ENDPOINT` is set, the page shows "Signups open soon" and sends nothing.

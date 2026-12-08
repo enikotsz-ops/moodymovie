@@ -230,3 +230,7 @@ nav.tabs a.plus { font-size: 20px; font-weight: 700; }
 .slider:focus-visible::-webkit-slider-thumb { outline: 3px solid #fff; outline-offset: 2px; }
 .slider-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: -6px; }
 .span-out { font-size: 14px; font-weight: 700; color: var(--yellow); }
+
+/* Beta list signup */
+.consent { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; color: var(--soft); cursor: pointer; }
+.consent input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; accent-color: #faee54; }

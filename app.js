@@ -9,6 +9,9 @@
   // ---------- config ----------
   // The link people share from the +1 tab. Set this to wherever the app is hosted.
   var INVITE_URL = 'https://enikotsz-ops.github.io/moodymovie/';
+  // Beta list signup. Emails go to a small server function (worker/signup.js) that adds them to Resend,
+  // so the Resend API key never reaches the browser. Leave empty until that function is deployed.
+  var SIGNUP_ENDPOINT = '';
   var STORE_KEY = 'moodymovie.v1';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
@@ -71,6 +74,7 @@
       span: 3, decades: [], avoid: [],   // fine-tune options
       loved: [], disliked: [], lbSeen: [], lbImport: null,      // taste, kept between nights
       ticketNote: '',
+      joined: false, joinNudgeHidden: false,
       tickets: [], seen: [],
       queue: [],          // {id, mood, at}
       picks: [],          // {id, at, now, want, source}
@@ -561,6 +565,9 @@
         '<button type="button" class="btn" data-act="more">New picks</button>' +
         '<button type="button" class="btn" data-act="party">Send to watch party</button>' +
       '</div>' +
+      (!S.joined && !S.joinNudgeHidden ? '<div class="banner"><span>Enjoying Moody Movie? <b>Join the beta list</b> for new features first.</span>' +
+        '<span style="display:flex;gap:6px;align-items:center"><a class="btn btn-yellow" style="min-height:40px" href="#join">Join</a>' +
+        '<button type="button" class="linkbtn" data-act="hidenudge" aria-label="Hide this message">Not now</button></span></div>' : '') +
       '<p class="note">Queue it, then tap Watched it in your Queue afterwards. We stop suggesting what you have seen, and your bingo squares tick themselves.</p>' +
     '</section>';
   }
@@ -727,10 +734,48 @@
     '</section>';
   }
 
+  function viewJoin() {
+    if (S.joined) {
+      return '<section class="screen">' +
+        '<div class="head"><a class="back" href="#you" aria-label="Back to You">' + ICON.back + '</a><h1 class="h1" style="flex:1">You\'re in</h1></div>' +
+        '<div class="card"><p class="big" style="font-size:32px">See you soon</p><p class="sub" style="margin:0">You\'re on the Moody Movie beta list. Every email has an unsubscribe link.</p>' +
+        '<a class="btn btn-yellow" href="#tonight">Back to Tonight</a></div></section>';
+    }
+    var open = !!SIGNUP_ENDPOINT;
+    return '<section class="screen">' +
+      '<div class="head"><a class="back" href="#you" aria-label="Back to You">' + ICON.back + '</a><h1 class="h1" style="flex:1">Join the beta list</h1></div>' +
+      '<form class="card" id="join-form" novalidate>' +
+        '<p class="sub" style="margin:0">Moody Movie is brand new. Leave your email and you\'ll be first to hear about new moods, features and the app.</p>' +
+        '<label class="label" for="join-email">Email</label>' +
+        '<input class="search" id="join-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com">' +
+        '<label class="consent"><input type="checkbox" id="join-ok" required> <span>Email me about Moody Movie. I can unsubscribe at any time.</span></label>' +
+        // honeypot: hidden from people, bots tend to fill it in
+        '<input type="text" name="website" id="join-hp" tabindex="-1" autocomplete="off" class="sr-only" aria-hidden="true">' +
+        '<button type="submit" class="btn btn-yellow" id="join-go"' + (open ? '' : ' disabled') + '>' + (open ? 'Join the list' : 'Signups open soon') + '</button>' +
+        '<p class="note" id="join-msg" role="status">' + (open ? '' : 'The signup list is being set up. Check back in a few days.') + '</p>' +
+        '<p class="note">We only use your email to send Moody Movie updates. <a href="#privacy">Privacy</a></p>' +
+      '</form>' +
+    '</section>';
+  }
+  function viewPrivacy() {
+    return '<section class="screen">' +
+      '<div class="head"><a class="back" href="#join" aria-label="Back">' + ICON.back + '</a><h1 class="h1" style="flex:1">Privacy</h1></div>' +
+      '<div class="card">' +
+        '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue, taste and bingo card are saved in this browser only. We never see them.</p>' +
+        '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We store it with our email provider, Resend, and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
+        '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time.</p>' +
+        '<p class="sub" style="margin:0"><b>Links.</b> Rotten Tomatoes, Wikipedia and search links take you to other sites, which have their own privacy policies.</p>' +
+      '</div>' +
+    '</section>';
+  }
+
   function viewYou() {
     var lb = S.lbImport;
     return '<section class="screen">' +
       '<h1 class="h1">You</h1>' +
+      (S.joined
+        ? '<div class="card"><h2 class="h2" style="font-size:19px">You\'re on the beta list</h2><p class="sub" style="margin:0">Thanks for joining. We\'ll email you when there\'s something new.</p></div>'
+        : '<a class="wild" href="#join"><div class="spade-dot">' + ICON.spade(26) + '</div><div style="flex:1"><div class="h2">Join the beta list</div><div class="sub">Be first to hear about new features. Just your email.</div></div>' + ICON.next + '</a>') +
       '<div class="card">' +
         '<h2 class="h2">Your taste</h2>' +
         '<p class="sub" style="margin:0">Optional, and remembered on this device, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
@@ -772,9 +817,11 @@
     bingo: { tab: 'quests', view: function () { return viewBingo(false); } },
     'bingo-last': { tab: 'quests', view: function () { return viewBingo(true); } },
     you: { tab: 'you', view: viewYou },
+    join: { tab: 'you', view: viewJoin },
+    privacy: { tab: 'you', view: viewPrivacy },
     plus: { tab: 'you', view: viewYou }   // old links to the +1 tab still work
   };
-  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', you: 'You', plus: 'You' };
+  var TITLES = { tonight: 'Tonight', tickets: "Tonight's tickets", roulette: 'Wildcard roulette', queue: 'Queue', quests: 'Quests', bingo: 'Mood Bingo card', 'bingo-last': 'Last bingo card', you: 'You', plus: 'You', join: 'Join the beta list', privacy: 'Privacy' };
   var current = null;
 
   function route() {
@@ -915,6 +962,7 @@
       case 'shareinvite':
         shareOrCopy('Moody Movie', 'Pick a film or series by how you feel tonight. Come be my +1 on Moody Movie:', inviteUrl(), 'Invite copied');
         break;
+      case 'hidenudge': S.joinNudgeHidden = true; save(); render(); break;
       case 'reset':
         // two taps instead of a confirm() dialog, which some embedded browsers block
         if (el.getAttribute('data-armed') !== '1') {
@@ -1017,6 +1065,27 @@
       toast(err && err.message === 'zip reader' ? 'Could not open the ZIP here. Unzip it and choose ratings.csv.' : 'Could not read that file');
     });
   }
+  document.addEventListener('submit', function (e) {
+    if (!e.target || e.target.id !== 'join-form') return;
+    e.preventDefault();
+    var email = document.getElementById('join-email'), ok = document.getElementById('join-ok');
+    var msg = document.getElementById('join-msg'), go = document.getElementById('join-go');
+    var value = (email.value || '').trim();
+    if (!SIGNUP_ENDPOINT) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) { msg.textContent = 'Please check your email address.'; email.focus(); return; }
+    if (!ok.checked) { msg.textContent = 'Please tick the box so we can email you.'; ok.focus(); return; }
+    go.disabled = true; go.textContent = 'Joining…'; msg.textContent = '';
+    fetch(SIGNUP_ENDPOINT, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: value, website: document.getElementById('join-hp').value })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      S.joined = true; save(); render(); toast('You\'re on the list');
+    }).catch(function () {
+      go.disabled = false; go.textContent = 'Join the list';
+      msg.textContent = 'That did not work. Please try again in a moment.';
+    });
+  });
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'lb-file' && e.target.files && e.target.files[0]) importLetterboxd(e.target.files[0]);
   });
