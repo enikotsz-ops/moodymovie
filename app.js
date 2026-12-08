@@ -487,8 +487,8 @@
       len +
       moreOptions() +
       '<div class="cta">' +
-        '<button type="button" class="btn btn-yellow" data-act="print">Print my tickets</button>' +
-        '<a class="btn btn-red" href="#roulette">' + ICON.spade(20) + 'All on red</a>' +
+        '<button type="button" class="btn btn-yellow" data-act="print">See tonight\'s choice</button>' +
+        '<a class="btn btn-red" href="#roulette">' + ICON.spade(20) + 'Play the roulette</a>' +
       '</div>' +
     '</section>';
   }
@@ -630,7 +630,7 @@
     }).join('');
     var body;
     if (!items.length) {
-      body = '<div class="empty">Nothing queued yet.<br>Print some tickets or spin the roulette, then tap <b>Queue it</b> to save a title for later.<br><br><a class="btn btn-yellow" href="#tonight">Go to Tonight</a></div>';
+      body = '<div class="empty">Nothing queued yet.<br>See tonight\'s choice or play the roulette, then tap <b>Queue it</b> to save a title for later.<br><br><a class="btn btn-yellow" href="#tonight">Go to Tonight</a></div>';
     } else {
       body = moods.filter(function (m) { return ui.filter === 'All' || ui.filter === m; }).map(function (m) {
         var list = items.filter(function (q) { return q.mood === m; });
