@@ -335,9 +335,17 @@
   }
   function tasteScore(t) {
     var sc = 0, best = 0, worst = 0;
+    var meh = 0;
     S.loved.forEach(function (id) { var x = byId[id]; if (x && x.id !== t.id) best = Math.max(best, similarity(t, x)); });
     S.disliked.forEach(function (id) { var x = byId[id]; if (x) worst = Math.max(worst, similarity(t, x)); });
-    sc += Math.min(3, best * 0.7) - Math.min(4, worst * 0.9);
+    // Learn quietly from Watched it answers, so nobody has to fill in the lists by hand.
+    S.watched.forEach(function (w) {
+      var x = byId[w.id];
+      if (!x || x.id === t.id) return;
+      if (w.result === 'yes') best = Math.max(best, similarity(t, x));
+      else if (w.result === 'no') meh = Math.max(meh, similarity(t, x));
+    });
+    sc += Math.min(3, best * 0.7) - Math.min(4, worst * 0.9) - Math.min(1.5, meh * 0.4);
     if (has(S.loved, t.id) || has(S.lbSeen, t.id)) sc -= 5; // you've seen it
     return sc;
   }
@@ -461,6 +469,7 @@
       '<div class="group" role="group" aria-labelledby="l-at"><p class="label" id="l-at">How much attention can I give?</p><div class="chips grid3">' + single(ATTENTION, 'attention') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-de"><p class="label" id="l-de">Which decade?</p><div class="chips">' + multi(DECADES.map(function (d) { return d.l; }), 'decades') + '</div></div>' +
       '<div class="group" role="group" aria-labelledby="l-av"><p class="label" id="l-av">Please avoid</p><div class="chips">' + multi(AVOID.map(function (a) { return a.l; }), 'avoid') + '</div></div>' +
+      '<p class="note" style="margin-top:-4px">Totally optional and remembered on this device, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
       tasteBox('loved', 'Films and series I loved') +
       tasteBox('disliked', 'Films and series I couldn\'t stand') +
       '<div class="group"><p class="label">Import from Letterboxd</p>' +
