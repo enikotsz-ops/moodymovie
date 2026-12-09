@@ -19,7 +19,7 @@
   // Leave url empty to show "Sign in is coming soon".
   // code: true once the sign-in email template includes {{ .Token }} (Supabase only allows editing
   // templates after custom SMTP is set up). Until then the email has a link only.
-  var CLOUD = { url: '', key: '', code: false };
+  var CLOUD = { url: 'https://tbycafuwodecpdzzuosv.supabase.co', key: 'sb_publishable_B03CvMHJGtpRHRu2lOQQTQ_1T9Q7y-Z', code: false };
   var SUPABASE_JS = 'vendor/supabase-js-2.120.0.js';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
