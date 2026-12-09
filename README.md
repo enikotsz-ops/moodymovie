@@ -54,3 +54,27 @@ Until `SIGNUP.action` is set, the page shows "Signups open soon" and sends nothi
 
 A spreadsheet does not send emails or handle unsubscribes. When you start emailing the list, import it
 into an email tool that adds an unsubscribe link to every email.
+
+## Accounts (Supabase)
+
+Signing in is optional. Without it, everything is saved in the visitor's browser as before. With it, their
+space (moods, queue, picks, taste and Pick 'n' Mix squares) is also saved to their account and copied to any
+device they sign in on. People sign in with an emailed link, or the code in the same email, so there are no passwords.
+
+Setup, once:
+
+1. Create a free project at supabase.com. Keep the database password to yourself; the app never needs it.
+2. In the SQL Editor, run `tools/supabase/setup.sql`. It creates the `spaces` table with row level security,
+   so each person can only read and change their own space.
+3. In Authentication, URL Configuration, set the Site URL to `https://enikotsz-ops.github.io/moodymovie/` and
+   add the same address under Redirect URLs.
+4. In the Magic Link email template, add a line with the code, for example `<p>Or enter this code: {{ .Token }}</p>`.
+   It helps people whose email app opens links in a different browser.
+5. Copy the Project URL and the publishable (anon) key into `CLOUD` at the top of `app.js`. Never use the
+   service role or secret key here.
+6. Before inviting many people, set up custom SMTP in Supabase (for example with Resend). The built-in email
+   sender is meant for testing and only sends a small number of emails per hour.
+
+The Supabase browser library is included in `vendor/` (MIT licence, version 2.120.0), so the app does not
+depend on a CDN, and it only loads when someone signs in.
+

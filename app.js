@@ -13,6 +13,12 @@
   // Paste the script's Web app URL (ending in /exec) into action. Empty shows "Signups open soon".
   var SIGNUP = { action: 'https://script.google.com/macros/s/AKfycbzkVllil2lOMh4PBaiTSPivDmWlazRJcxdPbOyRKTRbX9DraE8MUvqB0f7bMjqKzZwVGQ/exec', emailField: 'email' };
   var STORE_KEY = 'moodymovie.v1';
+  // Accounts: a free Supabase project keeps each person's space so it follows them between devices.
+  // Paste the Project URL and the publishable (anon) key from the Supabase dashboard. Both are meant to be
+  // public; the row level security in tools/supabase/setup.sql is what keeps each person's space private.
+  // Leave url empty to show "Sign in is coming soon".
+  var CLOUD = { url: '', key: '' };
+  var SUPABASE_JS = 'vendor/supabase-js-2.120.0.js';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
     'Lonely', 'Nostalgic', 'Overwhelmed', 'Heartbroken', 'In my feelings', 'Adventurous', 'Hungover'];
@@ -106,7 +112,10 @@
       queue: [],          // {id, mood, at}
       picks: [],          // {id, at, now, want, source}
       bingo: newCard(),   // {labels, at}
-      watched: []         // {id, at, mood, result: 'yes'|'bit'|'no', now, source}
+      watched: [],        // {id, at, mood, result: 'yes'|'bit'|'no', now, source}
+      cloudUser: null,    // id of the account this device's space belongs to, when signed in
+      dirty: false,       // changed since the last save to the account
+      changedAt: 0
     };
   }
   function newCard() {
@@ -114,12 +123,20 @@
     return { labels: labels, at: Date.now() };
   }
   var S = load();
+  var cloud = { client: null, user: null, status: 'off', sent: null, error: '', savedAt: 0, saving: false };
 
   function load() {
     try {
       var raw = localStorage.getItem(STORE_KEY);
-      if (raw) {
-        var d = JSON.parse(raw), base = defaults();
+      if (raw) return upgrade(JSON.parse(raw));
+    } catch (e) { /* storage may be unavailable, run in memory */ }
+    return defaults();
+  }
+  // Fill in anything missing and carry older saves forward. Used for this device and for spaces from the account.
+  function upgrade(d) {
+    {
+      {
+        var base = defaults();
         for (var k in base) if (!(k in d)) d[k] = base[k];
         var ren = function (m) { return m === 'Comforted' || m === 'Cozy and warm' ? 'Cosy and warm' : m; };
         if (d.now) d.now = d.now.map(function (n) { return n === 'Tired' ? 'Burnt out' : n; }).filter(function (n) { return FEEL_NOW.indexOf(n) !== -1; });
@@ -133,11 +150,15 @@
         if (d.attention) { d.span = { 'Background': 1, 'Some focus': 3, 'Full focus': 5 }[d.attention] || 3; delete d.attention; }
         return d;
       }
-    } catch (e) { /* storage may be unavailable, run in memory */ }
-    return defaults();
+    }
+  }
+  function saveLocal() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
   }
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+    S.changedAt = Date.now();
+    if (cloud.user) { S.dirty = true; schedulePush(); }
+    saveLocal();
   }
 
   // ---------- helpers ----------
@@ -778,7 +799,8 @@
     return '<section class="screen">' +
       '<div class="head"><a class="back" href="#join" aria-label="Back">' + ICON.back + '</a><h1 class="h1" style="flex:1">Privacy</h1></div>' +
       '<div class="card">' +
-        '<p class="sub" style="margin:0"><b>What stays on your device.</b> Your moods, picks, queue and taste are saved in this browser only. We never see them.</p>' +
+        '<p class="sub" style="margin:0"><b>What stays on your device.</b> If you don\'t sign in, your moods, picks, queue and taste are saved in this browser only. We never see them.</p>' +
+        '<p class="sub" style="margin:0"><b>If you sign in.</b> We keep your email and your Moody Movie space (moods, picks, queue and taste) with Supabase, the service that runs our accounts, so it follows you between devices. Only you can read it. Signing out removes it from that device. To delete your account and space, write to <a href="mailto:hello@enikotarkany.com">hello@enikotarkany.com</a>.</p>' +
         '<p class="sub" style="margin:0"><b>Your email, if you join the beta list.</b> We keep it in a private Google Sheet (Google stores it for us) and use it only to send Moody Movie updates. We never sell it or share it for advertising.</p>' +
         '<p class="sub" style="margin:0"><b>Leaving.</b> Every email has an unsubscribe link. You can also ask us to delete your email at any time by writing to <a href="mailto:hello@enikotarkany.com">hello@enikotarkany.com</a>.</p>' +
         '<p class="sub" style="margin:0"><b>Who runs this.</b> Moody Movie is made by Eniko. Questions about your data go to the same address.</p>' +
@@ -791,12 +813,13 @@
     var lb = S.lbImport;
     return '<section class="screen">' +
       '<h1 class="h1">You</h1>' +
+      spaceCard() +
       (S.joined
         ? '<div class="card"><h2 class="h2" style="font-size:19px">You\'re on the beta list</h2><p class="sub" style="margin:0">Thanks for joining. We\'ll email you when there\'s something new.</p></div>'
         : '<a class="wild" href="#join"><div class="spade-dot">' + ICON.spade(26) + '</div><div style="flex:1"><div class="h2">Join the beta list</div><div class="sub">Be first to hear about new features. Just your email.</div></div>' + ICON.next + '</a>') +
       '<div class="card">' +
         '<h2 class="h2">Your taste</h2>' +
-        '<p class="sub" style="margin:0">Optional, and remembered on this device, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
+        '<p class="sub" style="margin:0">Optional, and remembered, so you only do it once. Moody Movie also learns from your Watched it answers in the Queue.</p>' +
         tasteBox('loved', 'Films and series I loved') +
         tasteBox('disliked', 'Films and series I couldn\'t stand') +
         '<div class="group"><p class="label">Import from Letterboxd</p>' +
@@ -818,9 +841,9 @@
       '</div>' +
       '<div class="card">' +
         '<h2 class="h2" style="font-size:18px">About this beta</h2>' +
-        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue and taste stay in this browser only. There are no accounts yet.</p>' +
+        '<p class="sub" style="margin:0">Moody Movie matches ' + catalogue.length + ' hand-tagged films and series to your mood. Your picks, queue and taste are saved in this browser, and in your account if you sign in.</p>' +
         '<p class="foot">Film and series facts from <a href="https://www.wikidata.org" rel="noopener">Wikidata</a> (CC0). Synopses from <a href="https://en.wikipedia.org" rel="noopener">Wikipedia</a> (CC BY-SA 4.0), linked per title. Mood tags and notes by Moody Movie. Rotten Tomatoes and other sites are linked for reference only and are not affiliated.</p>' +
-        '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="reset">Clear my data on this device</button>' +
+        (cloud.user ? '' : '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="reset">Clear my data on this device</button>') +
       '</div>' +
     '</section>';
   }
@@ -860,6 +883,7 @@
     }
   }
   function render() {
+    if (!current) return;
     var main = document.getElementById('main');
     var keep = main.scrollTop;
     main.innerHTML = ROUTES[current].view();
@@ -981,6 +1005,8 @@
       case 'shareinvite':
         shareOrCopy('Moody Movie', 'Pick a film or series by how you feel tonight. Come be my +1 on Moody Movie:', inviteUrl(), 'Invite copied');
         break;
+      case 'signout': signOut(); break;
+      case 'spaceback': cloud.sent = null; render(); break;
       case 'hidenudge': S.joinNudgeHidden = true; save(); render(); break;
       case 'reset':
         // two taps instead of a confirm() dialog, which some embedded browsers block
@@ -1038,16 +1064,16 @@
       var o = {}; head.forEach(function (h, j) { o[h] = (r[j] || '').trim(); }); return o;
     });
   }
-  function loadScript(src) {
+  function loadScript(src, ready, name) {
     return new Promise(function (ok, fail) {
-      if (window.JSZip) return ok();
-      var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { fail(new Error('zip reader')); };
+      if (ready()) return ok();
+      var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { fail(new Error(name)); };
       document.head.appendChild(sc);
     });
   }
   function readExport(file) {
     if (/\.csv$/i.test(file.name)) return file.text().then(function (t) { return [{ name: file.name, text: t }]; });
-    return loadScript(JSZIP_URL).then(function () { return window.JSZip.loadAsync(file); }).then(function (zip) {
+    return loadScript(JSZIP_URL, function () { return !!window.JSZip; }, 'zip reader').then(function () { return window.JSZip.loadAsync(file); }).then(function (zip) {
       var wanted = Object.keys(zip.files).filter(function (n) { return /(^|\/)(ratings|watched|diary)\.csv$/i.test(n); });
       return Promise.all(wanted.map(function (n) { return zip.files[n].async('string').then(function (t) { return { name: n, text: t }; }); }));
     });
@@ -1085,6 +1111,20 @@
     });
   }
   document.addEventListener('submit', function (e) {
+    if (e.target && e.target.id === 'space-form') {
+      e.preventDefault();
+      var em = (document.getElementById('space-email').value || '').trim(), jn = document.getElementById('space-join');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { document.getElementById('space-msg').textContent = 'Please check your email address.'; return; }
+      sendLink(em, !!(jn && jn.checked));
+      return;
+    }
+    if (e.target && e.target.id === 'code-form') {
+      e.preventDefault();
+      var code = (document.getElementById('code').value || '').replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(code)) { document.getElementById('code-msg').textContent = 'The code is the number in the email.'; return; }
+      verifyCode(code);
+      return;
+    }
     if (!e.target || e.target.id !== 'join-form') return;
     e.preventDefault();
     var email = document.getElementById('join-email'), ok = document.getElementById('join-ok');
@@ -1110,6 +1150,236 @@
   });
   window.addEventListener('hashchange', route);
 
+  // ---------- accounts (Supabase) ----------
+  // Signed out, everything stays in this browser as before. Signed in, the whole space is also kept in the
+  // account (one row per person in the spaces table) and copied to any device that signs in.
+  function hasStoredSession() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.*-auth-token$/.test(k)) return true; }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  function cloudClient() {
+    if (cloud.client) return Promise.resolve(cloud.client);
+    return loadScript(SUPABASE_JS, function () { return !!window.supabase; }, 'account library').then(function () {
+      cloud.client = window.supabase.createClient(CLOUD.url, CLOUD.key, {
+        // The app uses the address hash for its screens, so sign-in links are read by hand in cloudStart().
+        auth: { flowType: 'implicit', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true }
+      });
+      cloud.client.auth.onAuthStateChange(function (event, session) {
+        // Supabase asks for this callback to stay quick, so the real work runs a moment later.
+        setTimeout(function () { onSession(session); }, 0);
+      });
+      return cloud.client;
+    });
+  }
+  // Runs once at start. Only loads the account library when someone is (or is becoming) signed in.
+  function cloudStart() {
+    if (!CLOUD.url) return;
+    var h = location.hash, params = null;
+    if (/(^|[#&])(access_token|error_description)=/.test(h)) {
+      params = new URLSearchParams(h.replace(/^#/, ''));
+      history.replaceState(null, '', location.pathname + location.search + '#you');
+    }
+    if (!params && !hasStoredSession()) { cloud.status = 'out'; return; }
+    cloud.status = 'loading';
+    cloudClient().then(function (c) {
+      if (params && params.get('error_description')) {
+        cloud.status = 'out'; cloud.error = /expired|invalid/i.test(params.get('error_description'))
+          ? 'That sign-in link has expired or was already used. Send a new one below.' : params.get('error_description');
+        if (current === 'you') render();
+        return;
+      }
+      if (params && params.get('access_token')) {
+        return c.auth.setSession({ access_token: params.get('access_token'), refresh_token: params.get('refresh_token') }).then(function (r) {
+          if (r.error) throw r.error;
+        });
+      }
+      return c.auth.getSession().then(function (r) { onSession(r.data && r.data.session); });
+    }).catch(function (err) {
+      cloud.status = 'out'; cloud.error = 'Could not sign you in (' + (err && err.message || 'unknown error') + ').';
+      if (current === 'you') render();
+    });
+  }
+  function onSession(session) {
+    var user = session && session.user;
+    if (!user) {
+      if (cloud.user) { cloud.user = null; cloud.status = 'out'; render(); }
+      else if (cloud.status === 'loading') { cloud.status = 'out'; if (current === 'you') render(); }
+      return;
+    }
+    if (cloud.user && cloud.user.id === user.id) return;
+    cloud.user = user; cloud.status = 'syncing'; cloud.sent = null; cloud.error = '';
+    if (current === 'you') render();
+    pull();
+  }
+  function pull() {
+    var uid = cloud.user.id;
+    cloud.client.from('spaces').select('data, updated_at').eq('user_id', uid).maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      var remote = r.data && r.data.data, push = false;
+      if (S.cloudUser && S.cloudUser !== uid) {
+        // This device held someone else's space: never mix two accounts.
+        S = remote ? upgrade(copyOf(remote)) : defaults();
+        push = !remote;
+      } else if (!S.cloudUser) {
+        // First sign-in on this device: what was done here as a guest joins the account.
+        S = remote ? merge(upgrade(copyOf(remote)), S) : S;
+        push = true;
+      } else if (S.dirty || !remote) {
+        push = true;          // changes made here since the last save win
+      } else {
+        S = upgrade(copyOf(remote));
+      }
+      S.cloudUser = uid; S.dirty = push;
+      saveLocal();
+      cloud.status = 'in'; cloud.savedAt = push ? 0 : Date.now();
+      if (push) pushNow(); else render();
+      if (current !== 'you') toast('Signed in');
+    }).catch(function (err) {
+      cloud.status = 'in'; cloud.error = 'Signed in, but your space could not be loaded (' + (err.message || 'error') + '). Changes are kept on this device.';
+      S.cloudUser = uid; saveLocal(); render();
+    });
+  }
+  function copyOf(x) { return JSON.parse(JSON.stringify(x)); }
+  // Combine the account's space with this device's guest space: lists are joined, settings come from the newer one.
+  function merge(remote, local) {
+    var out = local.changedAt > (remote.changedAt || 0) ? copyOf(local) : copyOf(remote);
+    var join = function (a, b, key, cap) {
+      var seen = {}, list = [];
+      a.concat(b).sort(function (x, y) { return (y.at || 0) - (x.at || 0); }).forEach(function (x) {
+        var k = key(x); if (!seen[k]) { seen[k] = true; list.push(x); }
+      });
+      return cap ? list.slice(0, cap) : list;
+    };
+    out.queue = join(remote.queue, local.queue, function (x) { return x.id; });
+    out.watched = join(remote.watched, local.watched, function (x) { return x.id + '@' + x.at; }, 200);
+    out.picks = join(remote.picks, local.picks, function (x) { return x.id + '@' + x.at; }, 40);
+    ['loved', 'disliked', 'lbSeen'].forEach(function (k) {
+      out[k] = remote[k].concat(local[k].filter(function (id) { return !has(remote[k], id); }));
+    });
+    out.joined = remote.joined || local.joined;
+    out.joinNudgeHidden = remote.joinNudgeHidden || local.joinNudgeHidden;
+    return out;
+  }
+  var pushTimer = null;
+  function schedulePush() {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushNow, 1500);
+  }
+  function pushNow() {
+    clearTimeout(pushTimer);
+    if (!cloud.user || !cloud.client) return Promise.resolve();
+    var data = copyOf(S); data.dirty = false;
+    cloud.saving = true;
+    return cloud.client.from('spaces').upsert({ user_id: cloud.user.id, data: data, updated_at: new Date().toISOString() }).then(function (r) {
+      cloud.saving = false;
+      if (r.error) throw r.error;
+      S.dirty = false; saveLocal();
+      cloud.savedAt = Date.now(); cloud.error = '';
+      if (current === 'you') render();
+    }).catch(function (err) {
+      cloud.saving = false;
+      cloud.error = 'Not saved to your account yet (' + (err.message || 'offline') + '). We will try again.';
+      if (current === 'you') render();
+      schedulePushLater();
+    });
+  }
+  function schedulePushLater() { clearTimeout(pushTimer); pushTimer = setTimeout(pushNow, 30000); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && cloud.user && S.dirty) pushNow();
+  });
+  function sendLink(email, alsoJoin) {
+    var msg = document.getElementById('space-msg'), btn = document.getElementById('space-go');
+    btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
+    cloudClient().then(function (c) {
+      return c.auth.signInWithOtp({ email: email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      if (alsoJoin && SIGNUP.action && !S.joined) {
+        var body = new URLSearchParams(); body.append(SIGNUP.emailField, email);
+        fetch(SIGNUP.action, { method: 'POST', mode: 'no-cors', body: body }).then(function () { S.joined = true; save(); }).catch(function () { /* the sign-in still worked */ });
+      }
+      cloud.sent = email; cloud.error = '';
+      render();
+    }).catch(function (err) {
+      btn.disabled = false; btn.textContent = 'Email me a sign-in link';
+      msg.textContent = /rate|security purposes|too many/i.test(err && err.message || '')
+        ? 'Too many sign-in emails just now. Please wait a few minutes and try again.'
+        : 'That did not work (' + (err && err.message || 'error') + '). Please try again.';
+    });
+  }
+  function verifyCode(code) {
+    var msg = document.getElementById('code-msg'), btn = document.getElementById('code-go');
+    btn.disabled = true; btn.textContent = 'Checking…'; msg.textContent = '';
+    cloudClient().then(function (c) {
+      return c.auth.verifyOtp({ email: cloud.sent, token: code, type: 'email' });
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      onSession(r.data && r.data.session);
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = 'Sign in';
+      msg.textContent = 'That code did not work. Check it, or send a new link.';
+    });
+  }
+  function signOut() {
+    var done = function () {
+      return cloud.client.auth.signOut().catch(function () { /* already signed out */ }).then(function () {
+        cloud.user = null; cloud.status = 'out'; cloud.savedAt = 0; cloud.error = '';
+        // Shared phones and laptops: the space leaves this device but stays safe in the account.
+        S = defaults(); saveLocal(); render(); toast('Signed out. Your space is saved to your account.');
+      });
+    };
+    if (S.dirty) {
+      pushNow().then(function () {
+        if (S.dirty) { cloud.error = 'Your latest changes are not saved to your account yet. Connect to the internet, then sign out again.'; render(); return; }
+        return done();
+      });
+    } else done();
+  }
+  function savedText() {
+    if (cloud.saving || cloud.status === 'syncing') return 'Saving…';
+    if (!cloud.savedAt) return S.dirty ? 'Waiting to save' : '';
+    var s = Math.round((Date.now() - cloud.savedAt) / 1000);
+    return 'Saved ' + (s < 60 ? 'just now' : ago(cloud.savedAt));
+  }
+  function spaceCard() {
+    var head = '<h2 class="h2">Make it your space</h2>';
+    if (!CLOUD.url) {
+      return '<div class="card">' + head + '<p class="sub" style="margin:0">Sign in is coming soon, so your queue, picks and taste can follow you between devices. For now they are saved in this browser.</p></div>';
+    }
+    if (cloud.user) {
+      return '<div class="card"><h2 class="h2">Your space</h2>' +
+        '<p class="sub" style="margin:0">Signed in as <b>' + esc(cloud.user.email || 'you') + '</b>. Your queue, picks and taste are saved to your account, so they are here on any device you sign in on.</p>' +
+        (cloud.error ? '<p class="note" role="status" style="color:#ffb3b0">' + esc(cloud.error) + '</p>' : '<p class="note" role="status">' + esc(savedText()) + '</p>') +
+        '<button type="button" class="btn" style="align-self:flex-start" data-act="signout">Sign out</button></div>';
+    }
+    if (cloud.status === 'loading' || cloud.status === 'syncing') {
+      return '<div class="card">' + head + '<p class="sub" style="margin:0" role="status">Signing you in…</p></div>';
+    }
+    if (cloud.sent) {
+      return '<form class="card" id="code-form" novalidate>' +
+        '<h2 class="h2">Check your inbox</h2>' +
+        '<p class="sub" style="margin:0">We sent a sign-in link to <b>' + esc(cloud.sent) + '</b>. Open it on this device. If your email app opens it somewhere else, type the code from the email here instead.</p>' +
+        '<label class="label" for="code">Code from the email</label>' +
+        '<input class="search" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">' +
+        '<button type="submit" class="btn btn-yellow" id="code-go">Sign in</button>' +
+        '<p class="note" id="code-msg" role="status"></p>' +
+        '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="spaceback">Use a different email</button>' +
+      '</form>';
+    }
+    return '<form class="card" id="space-form" novalidate>' + head +
+      '<p class="sub" style="margin:0">Sign in to keep your queue, picks and taste on every device. No password: we email you a sign-in link.</p>' +
+      (cloud.error ? '<p class="note" style="color:#ffb3b0">' + esc(cloud.error) + '</p>' : '') +
+      '<label class="label" for="space-email">Email</label>' +
+      '<input class="search" id="space-email" name="email" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com">' +
+      (S.joined ? '' : '<label class="consent"><input type="checkbox" id="space-join"> <span>Also email me about Moody Movie. I can unsubscribe at any time.</span></label>') +
+      '<button type="submit" class="btn btn-yellow" id="space-go">Email me a sign-in link</button>' +
+      '<p class="note" id="space-msg" role="status"></p>' +
+      '<p class="note">Your email is used to sign you in. <a href="#privacy">Privacy</a></p>' +
+    '</form>';
+  }
+
   // ---------- boot ----------
   fetch('data/catalogue.json')
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -1117,6 +1387,7 @@
       catalogue = Array.isArray(d) ? d : (d.titles || []);
       catalogue.forEach(function (t) { byId[t.id] = t; });
       S.queue = S.queue.filter(function (q) { return byId[q.id]; });
+      cloudStart();
       route();
     })
     .catch(function (err) {
