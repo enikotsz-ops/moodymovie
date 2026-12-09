@@ -68,8 +68,9 @@ Setup, once:
    so each person can only read and change their own space.
 3. In Authentication, URL Configuration, set the Site URL to `https://enikotsz-ops.github.io/moodymovie/` and
    add the same address under Redirect URLs.
-4. In the Magic Link email template, add a line with the code, for example `<p>Or enter this code: {{ .Token }}</p>`.
-   It helps people whose email app opens links in a different browser.
+4. Optional, once custom SMTP is set up (step 6; Supabase only lets you edit templates after that): add the code
+   to the Magic Link and Confirm signup templates, for example `<p>Or enter this code: <strong>{{ .Token }}</strong></p>`,
+   then set `code: true` in `CLOUD`. It helps people whose email app opens links in a different browser.
 5. Copy the Project URL and the publishable (anon) key into `CLOUD` at the top of `app.js`. Never use the
    service role or secret key here.
 6. Before inviting many people, set up custom SMTP in Supabase (for example with Resend). The built-in email

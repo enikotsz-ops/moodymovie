@@ -17,7 +17,9 @@
   // Paste the Project URL and the publishable (anon) key from the Supabase dashboard. Both are meant to be
   // public; the row level security in tools/supabase/setup.sql is what keeps each person's space private.
   // Leave url empty to show "Sign in is coming soon".
-  var CLOUD = { url: '', key: '' };
+  // code: true once the sign-in email template includes {{ .Token }} (Supabase only allows editing
+  // templates after custom SMTP is set up). Until then the email has a link only.
+  var CLOUD = { url: '', key: '', code: false };
   var SUPABASE_JS = 'vendor/supabase-js-2.120.0.js';
 
   var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
@@ -1358,6 +1360,14 @@
       return '<div class="card">' + head + '<p class="sub" style="margin:0" role="status">Signing you in…</p></div>';
     }
     if (cloud.sent) {
+      if (!CLOUD.code) {
+        return '<div class="card">' +
+          '<h2 class="h2">Check your inbox</h2>' +
+          '<p class="sub" style="margin:0">We sent a sign-in link to <b>' + esc(cloud.sent) + '</b>. Tap <b>Sign in</b> in that email. It can take a minute to arrive, so check your spam folder too.</p>' +
+          '<p class="note">Best opened on this device. If your email app opens it in another browser, you\'ll be signed in there instead.</p>' +
+          '<button type="button" class="linkbtn" style="align-self:flex-start" data-act="spaceback">Use a different email</button>' +
+        '</div>';
+      }
       return '<form class="card" id="code-form" novalidate>' +
         '<h2 class="h2">Check your inbox</h2>' +
         '<p class="sub" style="margin:0">We sent a sign-in link to <b>' + esc(cloud.sent) + '</b>. Open it on this device. If your email app opens it somewhere else, type the code from the email here instead.</p>' +
