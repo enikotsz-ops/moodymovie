@@ -183,13 +183,15 @@ main {
 .invite input { width: 100%; min-height: 46px; border-radius: 10px; border: 1.5px solid var(--line2); background: rgba(6, 10, 28, .6); color: var(--text); padding: 0 12px; font-size: 14px; font-family: inherit; }
 
 /* Bottom nav */
-nav.tabs { flex: 0 0 68px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: rgba(6, 10, 28, .92); border-top: 1px solid var(--raised); padding-bottom: env(safe-area-inset-bottom); }
-nav.tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 12px; }
-nav.tabs a[aria-current="page"] { color: var(--yellow); font-weight: 700; }
-nav.tabs a.plus { font-size: 20px; font-weight: 700; }
+/* The bar is 66px tall plus the phone's home-indicator area, so the icons never get squeezed. */
+nav.tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: rgba(6, 10, 28, .96); border-top: 1px solid var(--raised); padding: 4px 4px env(safe-area-inset-bottom); }
+nav.tabs a { min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 13px; line-height: 1.1; white-space: nowrap; border-radius: 12px; }
+nav.tabs a svg { width: 26px; height: 26px; flex: 0 0 auto; }
+nav.tabs a[aria-current="page"] { color: var(--yellow); font-weight: 700; background: rgba(250, 238, 84, .08); }
+@media (max-width: 340px) { nav.tabs a { font-size: 12px; } nav.tabs a svg { width: 24px; height: 24px; } }
 
 /* Toast */
-.toast { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); background: #fff; color: var(--ink); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; box-shadow: 0 8px 24px #0008; z-index: 10; max-width: calc(100% - 32px); text-align: center; }
+.toast { position: absolute; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #fff; color: var(--ink); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; box-shadow: 0 8px 24px #0008; z-index: 10; max-width: calc(100% - 32px); text-align: center; }
 .foot { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 6px 0 0; }
 .foot a { color: var(--muted); }
 
