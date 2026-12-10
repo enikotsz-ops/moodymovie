@@ -103,7 +103,7 @@ main {
 .btn-red:hover { color: var(--accent); filter: brightness(1.15); }
 .btn-red:hover { filter: brightness(1.08); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.cta { margin-top: auto; position: sticky; bottom: -24px; z-index: 4; padding-bottom: 14px; background: linear-gradient(180deg, transparent, rgba(8, 24, 42, .94) 30%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding-top: 6px; }
+.cta { margin-top: auto; position: sticky; bottom: -24px; z-index: 4; padding-bottom: 14px; background: linear-gradient(180deg, rgba(24, 56, 86, 0), rgba(24, 56, 86, .94) 22px); margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding-top: 24px; }
 .cta .btn { min-height: 50px; border-radius: 14px; font-size: 15px; padding: 0 8px; gap: 6px; white-space: nowrap; }
 @media (max-width: 359px) { .cta .btn { font-size: 13px; padding: 0 6px; } .cta .btn svg { width: 16px; height: 16px; } }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
