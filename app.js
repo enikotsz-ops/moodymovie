@@ -22,8 +22,10 @@
   var CLOUD = { url: 'https://tbycafuwodecpdzzuosv.supabase.co', key: 'sb_publishable_B03CvMHJGtpRHRu2lOQQTQ_1T9Q7y-Z', code: true };
   var SUPABASE_JS = 'vendor/supabase-js-2.120.0.js';
 
-  var FEEL_NOW = ['Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky', 'Happy',
-    'Lonely', 'Nostalgic', 'Overwhelmed', 'Heartbroken', 'In my feelings', 'Adventurous', 'Hungover'];
+  // Good moods first, so the list doesn't open on a downer
+  var FEEL_NOW = ['Adventurous', 'Happy', 'Blissful', 'Relaxed', 'Playful', 'Energised',
+    'Burnt out', 'Brain fried', 'Stressed', 'Anxious', 'Restless', 'Uninspired', 'Bored', 'Cranky',
+    'Lonely', 'Nostalgic', 'Overwhelmed', 'Heartbroken', 'In my feelings', 'Hungover'];
   var WANTS = ['Cosy and warm', 'Laughing', 'Calm', 'Hopeful', 'Curious', 'Smarter', 'Thrilled', 'Sleep with the lights on', 'Moved to tears',
     'Inspired', 'Mind-blown', 'Romantic', 'Uplifted', 'Believe in magic', 'Like a kid again', 'Main character energy'];
   var LENGTHS = ['Under 100 min', 'Up to 2h', 'Any length'];
@@ -85,7 +87,7 @@
   var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
   var ICON = {
-    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#85ced1" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
+    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#e6e0ae" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
     spade: function (size, fill) {
       return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="' + (fill || 'currentColor') + '" aria-hidden="true"><path d="M12 2C9 6.2 3 9.6 3 14a4.5 4.5 0 0 0 7.7 3.2c-.3 1.9-1.3 3.4-2.7 4.8h8c-1.4-1.4-2.4-2.9-2.7-4.8A4.5 4.5 0 0 0 21 14c0-4.4-6-7.8-9-12z"/></svg>';
     },
@@ -365,6 +367,23 @@
           break;
         case 'Happy':
           if (has(t.wants, 'Laughing') || has(t.wants, 'Uplifted')) sc += 0.5;
+          break;
+        case 'Blissful':
+          if (has(t.wants, 'Uplifted') || has(t.wants, 'Romantic') || has(t.wants, 'Believe in magic') || has(t.vibes, 'Dreamy') || has(t.vibes, 'Feel good')) sc += 2;
+          if (scary) sc -= 2;
+          break;
+        case 'Relaxed':
+          if (has(t.wants, 'Calm') || has(t.wants, 'Cosy and warm') || has(t.vibes, 'Cosy')) sc += 2;
+          if (att >= 4) sc -= 1;
+          if (scary) sc -= 1;
+          break;
+        case 'Playful':
+          if (has(t.wants, 'Laughing') || has(t.vibes, 'Funny')) sc += 2;
+          if (has(t.vibes, 'Weird') || has(t.vibes, 'Wild')) sc += 1;
+          break;
+        case 'Energised':
+          if (has(t.vibes, 'Epic') || has(t.vibes, 'Wild') || has(t.wants, 'Thrilled') || has(t.wants, 'Main character energy')) sc += 2;
+          if (has(t.vibes, 'Slow burn')) sc -= 1.5;
           break;
       }
     });
