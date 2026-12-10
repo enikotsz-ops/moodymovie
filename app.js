@@ -85,17 +85,17 @@
   var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 
   var ICON = {
-    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#faee54" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
+    moon: '<svg width="22" height="22" viewBox="0 0 24 24" fill="#85ced1" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
     spade: function (size, fill) {
-      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="' + (fill || '#ffffff') + '" aria-hidden="true"><path d="M12 2C9 6.2 3 9.6 3 14a4.5 4.5 0 0 0 7.7 3.2c-.3 1.9-1.3 3.4-2.7 4.8h8c-1.4-1.4-2.4-2.9-2.7-4.8A4.5 4.5 0 0 0 21 14c0-4.4-6-7.8-9-12z"/></svg>';
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="' + (fill || 'currentColor') + '" aria-hidden="true"><path d="M12 2C9 6.2 3 9.6 3 14a4.5 4.5 0 0 0 7.7 3.2c-.3 1.9-1.3 3.4-2.7 4.8h8c-1.4-1.4-2.4-2.9-2.7-4.8A4.5 4.5 0 0 0 21 14c0-4.4-6-7.8-9-12z"/></svg>';
     },
     bookmark: function (filled) {
       return '<svg width="16" height="16" viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
     },
     back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-    next: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#faee54" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
-    chev: '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b8c1e6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
-    match: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>'
+    next: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#85ced1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    chev: '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b9d5e3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    match: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#85ced1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:0 0 auto;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>'
   };
 
   // ---------- state ----------
@@ -598,7 +598,7 @@
   function viewRoulette() {
     var n = VIBES.length, seg = 360 / n;
     var stops = VIBES.map(function (v, i) {
-      var c = i === n - 1 ? '#1e5a6e' : (i % 2 ? '#3f2c7a' : '#25306e');
+      var c = i === n - 1 ? '#2a6b78' : (i % 2 ? '#1d4466' : '#143150');
       return c + ' ' + (i * seg).toFixed(3) + 'deg ' + ((i + 1) * seg).toFixed(3) + 'deg';
     }).join(',');
     var labels = VIBES.map(function (v, i) {
@@ -828,7 +828,7 @@
           '<p class="note">Already rate films on Letterboxd? Export your data from your Letterboxd account settings, then choose the ZIP file here (or the ratings.csv inside it) to fill in both lists in one go. It is read on this device only and never uploaded.</p>' +
           '<label class="btn" for="lb-file" style="align-self:flex-start">Choose Letterboxd export</label>' +
           '<input id="lb-file" class="sr-only" type="file" accept=".zip,.csv,text/csv,application/zip">' +
-          (lb ? '<p class="note" style="color:#dfe5ff">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
+          (lb ? '<p class="note" style="color:#dcecf3">' + esc(lb.text) + ' <button type="button" class="linkbtn" data-act="lbclear">Undo import</button></p>' : '') +
         '</div>' +
       '</div>' +
       '<div class="card invite">' +
